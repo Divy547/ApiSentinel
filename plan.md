@@ -4,7 +4,7 @@ Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month
 
 **The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
 
-Status: Phase 0 complete (2026-12-18). Phases 1-3 are built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
+Status: Phase 0 complete (2026-12-18). Phases 1-4 are built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
 
 ## Ground rules
 
@@ -104,12 +104,12 @@ Email verification and password reset need email, so they are in Phase 5.
 
 ## Phase 4: Incidents
 
-- [ ] `Incident` model: monitor, start, end, cause, status
-- [ ] Open after N failed checks in a row (default 3); close after M good ones (default 2)
-- [ ] Guarantee at most one open incident per monitor, enforced by the database
-- [ ] Incident timeline: first failure, opened, alerts sent, recovered
-- [ ] Plain incident list and detail page
-- [ ] Tests for flapping, recovery and worker restarts during an incident
+- [x] `Incident` model: monitor, start, end, cause, status
+- [x] Open after N failed checks in a row (default 3); close after M good ones (default 2)
+- [x] Guarantee at most one open incident per monitor, enforced by the database
+- [x] Incident timeline: first failure, opened, alerts sent, recovered (the alert event type and `addIncidentEvent` exist and are tested; Phase 5 will write them)
+- [x] Plain incident list and detail page
+- [x] Tests for flapping, recovery and worker restarts during an incident
 
 **Done when:** one short blip opens nothing, and a real outage opens exactly one incident that closes itself.
 
