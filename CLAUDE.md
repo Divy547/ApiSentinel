@@ -131,7 +131,8 @@ Services:
 ## Known issues
 
 - Header values are encrypted, but query params and request bodies (which can also hold tokens) are stored and returned in plaintext. Losing `ENCRYPTION_KEY` makes saved headers unreadable (checks then fail as down with a clear error).
-- Header values saved before Phase 3 in Atlas are plaintext until `bun run migrate:encrypt-headers` is run (not yet run).
+- The old Atlas cluster is gone; the deployed backend (Render, https://apisentinel-sdk0.onrender.com) and `backend/.env` use a new empty Atlas cluster `api-sentinel` (db `apisentinel`). The frontend is https://api-sentinel547.vercel.app. Email goes through Brevo (sender = the owner's verified Gmail; Brevo rewrites free-mail senders). Verified live on 2026-12-19: sign-up email, test alert, a down alert and a recovery alert.
+- Keep-awake ping (cron-job.org) not set up yet; the Render workspace also hosts another free web service that shares the 750 monthly hours.
 - Sign-up reveals whether an email is registered (409).
 - Incidents never expire. No email provider has been set up yet (owner step, `docs/alerts.md`), so on the real deployment email alerts are skipped; alerts to Discord, Slack and webhooks do not need one. Verified only with the `log` provider and local webhooks, never with a real Brevo/Resend account.
 - `ApiMonitorLog` still has no expiry in Atlas and grows by 1,440 documents per API per day until the owner runs `bun run migrate:enable-retention` (deletes data, needs approval). The hourly summaries are built automatically.

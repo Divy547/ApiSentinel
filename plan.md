@@ -57,16 +57,16 @@ Status: Phase 0 complete (2026-12-18). Phases 1-6 are built and tested locally; 
 - [x] Add an owner to monitors and settings; scope every query to the logged-in user
 - [x] Require login on `/api/test` too
 - [x] Limit monitors per user (suggested: 10)
-- [ ] Migrate existing Atlas data to your account (backup and approval first). The script is written and tested (`bun run migrate:assign-owner`, dry run by default, see `docs/deployment.md`); it has not been run against Atlas
+- [x] Migrate existing Atlas data to your account: not needed. The old Atlas cluster no longer exists (its hostname does not resolve), and the deployed app uses a new empty cluster `api-sentinel` in Project 0 of the owner's Atlas (Oregon, free). The script is still in the repo. The script is written and tested (`bun run migrate:assign-owner`, dry run by default, see `docs/deployment.md`); it has not been run against Atlas
 - [x] Plain login and sign-up pages; protect `/dashboard`
 - [ ] Optional: GitHub login (skipped for now)
 - [x] Tests proving user A cannot read, change or delete user B's data
 
 Deploy only after the tasks above, so the backend is never public without login:
 
-- [ ] Create a new Render free web service from `ApiSentinel`, with root directory `backend`
+- [x] Create a new Render free web service from `ApiSentinel`, with root directory `backend` (done by the owner 2026-12-19: https://apisentinel-sdk0.onrender.com, Docker runtime)
 - [ ] Add a cron-job.org job that calls `/health` every 10 minutes to keep it awake
-- [ ] Delete the old Vercel projects and create one new project from `ApiSentinel`, with root directory `frontend`
+- [x] Create one new Vercel project from `ApiSentinel`, root directory `frontend` (https://api-sentinel547.vercel.app, 2026-12-19). [ ] Deleting the old Vercel projects is still open, and permanent
 
 **Done when:** two accounts see completely separate data, logged-out requests get a 401, and the new Vercel site works with the new Render backend.
 
@@ -97,7 +97,7 @@ Email verification and password reset need email, so they are in Phase 5.
 - [x] "Test now" button that runs the request and shows the result before saving
 - [x] Encrypt saved header values with AES-256-GCM, using a key from the environment
 - [x] Never return secret values from the API; show them masked, and allow replacing them
-- [ ] Encrypt the header values already stored (backup and approval first). The script is written and tested (`bun run migrate:encrypt-headers`, dry run by default, see `docs/deployment.md`); it has not been run against Atlas
+- [x] Encrypt the header values already stored: not needed on the new empty database. (Script kept.) The script is written and tested (`bun run migrate:encrypt-headers`, dry run by default, see `docs/deployment.md`); it has not been run against Atlas
 - [x] Close the DNS rebinding gap by connecting to the exact address that was checked
 
 **Done when:** a 200 response with the wrong body counts as a failure, and no API response contains a saved secret.
