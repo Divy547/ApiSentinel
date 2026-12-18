@@ -8,6 +8,7 @@ import incidentRoutes from "./routes/incident.route.js";
 import alertRoutes from "./routes/alert.route.js";
 import statsRoutes from "./routes/stats.route.js";
 import eventsRoutes from "./routes/events.route.js";
+import { createPublicStatusRouter, statusPageRouter } from "./routes/statusPage.route.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -26,6 +27,8 @@ const allowedOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:3000")
 export interface AppOptions {
   /** Overrides the login and sign-up rate limits. Tests use this. */
   authLimits?: AuthLimits;
+  /** Requests per minute and address for the public status pages. Tests use this. */
+  publicStatusLimit?: number;
 }
 
 export function createApp(options: AppOptions = {}): Application {
@@ -65,6 +68,9 @@ export function createApp(options: AppOptions = {}): Application {
   app.use("/api/stats", requireAuth, statsRoutes);
   // Live updates: the ticket route checks the session itself; the stream is opened with a ticket.
   app.use("/api/events", eventsRoutes);
+  app.use("/api/status-page", statusPageRouter);
+  // Public status pages: no login, cacheable.
+  app.use("/api/public/status", createPublicStatusRouter(options.publicStatusLimit));
   app.use(errorHandler);
 
   return app;

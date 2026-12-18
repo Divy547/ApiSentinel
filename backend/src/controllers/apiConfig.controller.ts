@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import { ApiConfigModel } from '../models/apiConfig.models.js';
 import { ApiMonitorLogModel } from '../models/apiMonitorLog.model.js';
 import { IncidentModel } from '../models/incident.model.js';
+import { StatusPageModel } from '../models/statusPage.model.js';
 import { maxMonitorsPerUser } from '../config/limits.js';
 import { prepareHeadersForSave, serializeConfig } from '../services/configSecrets.js';
 import { parseRules } from '../validation/rules.js';
@@ -145,6 +146,7 @@ export async function deleteApiConfig(req: Request, res: Response) {
   await removeMonitorSchedule(String(deleted._id));
   await ApiMonitorLogModel.deleteMany({ apiConfigId: deleted._id });
   await IncidentModel.deleteMany({ apiConfigId: deleted._id });
+  await StatusPageModel.updateMany({ userId: deleted.userId }, { $pull: { monitors: { apiConfigId: deleted._id } } });
   res.json({ message: "Deleted", id: req.params.id });
 }
 
