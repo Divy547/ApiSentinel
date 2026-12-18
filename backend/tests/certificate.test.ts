@@ -230,8 +230,8 @@ describe('the message', () => {
     expect(title({ ...content, daysLeft: 1 })).toBe('Shop <API>: certificate expires in 1 day');
     expect(title({ ...content, daysLeft: 0 })).toContain('today or has expired');
     const email = emailFor(content, 'ada@example.com');
-    expect(email.subject).toBe('[Certificate] Shop <API>');
-    expect(email.text).toContain('Expires: 2027-01-05 10:00:00 UTC');
+    expect(email.subject).toBe('Shop <API>: certificate expires in 3 days');
+    expect(email.text).toContain('Expires: 5 Jan 2027, 10:00 AM (UTC)');
     expect(email.html).toContain('Shop &lt;API&gt;'); // escaped
     expect(webhookPayload(content).certificate).toEqual({ expiresAt: '2027-01-05T10:00:00.000Z', daysLeft: 3 });
     expect(webhookPayload({ ...content, kind: 'test_alert' }).certificate).toBeNull();

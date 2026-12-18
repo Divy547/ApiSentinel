@@ -68,6 +68,8 @@ export async function requireSessionOrKey(req: Request, res: Response, next: Nex
     userId: found.userId,
     email: found.email,
     emailVerified: found.emailVerified,
+    name: null,
+    timeZone: null,
     csrfToken: '',
     sessionId: '',
     apiKey: found.apiKey,

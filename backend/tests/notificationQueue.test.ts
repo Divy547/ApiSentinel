@@ -160,8 +160,8 @@ describe('from a failing API to an email', () => {
     await new Promise((r) => setTimeout(r, 200));
 
     const subjects = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).subject);
-    // [Down] twice (the first try failed), [Recovered] once
-    expect(subjects).toEqual(['[Down] Orders', '[Down] Orders', '[Recovered] Orders']);
+    // "is down" twice (the first try failed), "has recovered" once
+    expect(subjects).toEqual(['Orders is down', 'Orders is down', 'Orders has recovered']);
     expect((await DeliveryModel.find({}).sort({ createdAt: 1 }).lean()).map((d) => [d.kind, d.status])).toEqual([
       ['incident_opened', 'sent'],
       ['incident_resolved', 'sent'],

@@ -11,7 +11,7 @@ import { clearTestDb, connectTestDb, disconnectTestDb } from './helpers/db.js';
 let app: import('express').Application;
 const HIGH = { signupPerHour: 1000, loginPerIp: 1000, loginPerEmail: 1000, forgotPerIp: 1000, forgotPerEmail: 1000, tokenPerIp: 1000, resendPerHour: 1000 };
 const fetchMock = vi.fn();
-const creds = { email: 'ada@example.com', password: 'correct horse battery' };
+const creds = { name: 'Click evil.example now', email: 'ada@example.com', password: 'correct horse battery' };
 
 beforeAll(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -61,6 +61,8 @@ describe('email verification', () => {
     expect(email.subject).toMatch(/Confirm your email/);
     expect(email.textContent).toContain('https://app.example.com/verify-email?token=');
     const token = tokenFrom(email);
+    // Anyone can sign up with a stranger's address, so the chosen name must not reach that inbox.
+    expect(JSON.stringify(email)).not.toContain('evil');
 
     const verified = await request(app).post('/api/auth/verify-email').send({ token });
     expect(verified.status).toBe(200);
@@ -143,6 +145,7 @@ describe('password reset', () => {
     const [email] = await sendPending();
     expect(email.subject).toMatch(/Reset your API Sentinel password/);
     expect(email.textContent).toContain('https://app.example.com/reset-password?token=');
+    expect(JSON.stringify(email)).not.toContain('evil');
 
     const reset = await request(app).post('/api/auth/reset-password').send({ token: tokenFrom(email), password: 'a brand new password' });
     expect(reset.status).toBe(200);

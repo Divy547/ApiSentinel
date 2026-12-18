@@ -60,6 +60,21 @@ Saved addresses are encrypted like header values and never returned by the API. 
 alerts off, or list the channels it uses (`alertsEnabled`, `alertChannelIds`); with no list it uses
 every enabled channel of the account.
 
+## Emails
+
+Every email uses one layout, a short letter (`services/emailLayout.ts`): inline styles, no images, no web
+fonts and no bold text. The colour of the headline shows the status (red down, green recovered, yellow
+certificate, teal for the rest), and inboxes that follow the system theme get a dark version. Each one
+has a plain-text version with the same content.
+
+Alert emails greet the account by first name and show the monitored request as method, host and path
+(never the query string or a login in the address). Verification and reset emails never contain the
+name: anyone can sign up with a stranger's address, and the name would let them choose text we send there.
+
+Times in emails, Discord and Slack are written in the account's time zone (`timeZone` on the profile)
+with the zone after them, for example `19 Dec 2026, 7:42 PM (GMT+5:30)`; UTC when none is set.
+Webhook JSON keeps ISO times in UTC.
+
 ## Custom webhook format
 
 `POST` with `Content-Type: application/json` and these headers:

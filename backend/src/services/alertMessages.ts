@@ -1,3 +1,7 @@
+import { appUrl } from '../config/notifyConfig.js';
+import { formatTime } from '../utils/format.js';
+import { renderLetter } from './emailLayout.js';
+import type { Letter } from './emailLayout.js';
 import type { Email } from './mail.service.js';
 
 export interface AlertContent {
@@ -14,6 +18,14 @@ export interface AlertContent {
   /** ssl_expiring: when the certificate expires, and the whole days left when this was sent. */
   certExpiresAt?: Date;
   daysLeft?: number;
+  /** The request, for example "GET api.example.com/health". Only used in emails, which go to the owner alone. */
+  target?: string;
+  /** How many failures in a row open an incident for this monitor. */
+  failures?: number;
+  /** The account's time zone. Times are written in it; UTC when there is none. */
+  timeZone?: string | null;
+  /** The account's name, for the greeting in emails. */
+  recipientName?: string | null;
   /** Where to see this in the app. */
   link: string;
 }
@@ -21,10 +33,6 @@ export interface AlertContent {
 const MAX_TEXT = 300;
 
 const clip = (text: string, max = MAX_TEXT) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-
-export function formatTime(date: Date): string {
-  return `${date.toISOString().slice(0, 19).replace('T', ' ')} UTC`;
-}
 
 export function formatDuration(ms: number): string {
   const minutes = Math.max(0, Math.round(ms / 60_000));
@@ -34,9 +42,6 @@ export function formatDuration(ms: number): string {
   const rest = minutes % 60;
   return `${hours} hour${hours === 1 ? '' : 's'}${rest ? ` ${rest} min` : ''}`;
 }
-
-const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 // Slack treats &, < and > as control characters in message text.
 const escapeSlack = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -68,34 +73,102 @@ function facts(c: AlertContent): { label: string; value: string }[] {
     return lines;
   }
   if (c.kind === 'ssl_expiring') {
-    if (c.certExpiresAt) lines.push({ label: 'Expires', value: formatTime(c.certExpiresAt) });
+    if (c.certExpiresAt) lines.push({ label: 'Expires', value: formatTime(c.certExpiresAt, c.timeZone) });
     lines.push({ label: 'What', value: 'Renew the certificate before then, or visitors and API clients will see security errors and checks will fail.' });
     return lines;
   }
   if (c.cause) lines.push({ label: 'Cause', value: clip(c.cause) });
-  if (c.startedAt) lines.push({ label: 'Started', value: formatTime(c.startedAt) });
+  if (c.startedAt) lines.push({ label: 'Started', value: formatTime(c.startedAt, c.timeZone) });
   if (c.kind === 'incident_resolved' && c.resolvedAt && c.startedAt) {
-    lines.push({ label: 'Recovered', value: formatTime(c.resolvedAt) });
+    lines.push({ label: 'Recovered', value: formatTime(c.resolvedAt, c.timeZone) });
     lines.push({ label: 'Down for', value: formatDuration(c.resolvedAt.getTime() - c.startedAt.getTime()) });
   }
   return lines;
 }
 
+/** "GET api.example.com/health" for a monitor: no query string and no login part, which can hold secrets. */
+export function requestLine(method: string, url: string): string | undefined {
+  try {
+    const { host, pathname } = new URL(url);
+    return clip(`${method} ${host}${pathname === '/' ? '' : pathname}`, 160);
+  } catch {
+    return undefined;
+  }
+}
+
+function letterFor(c: AlertContent): Letter {
+  const name = clip(c.monitorName, 80);
+  const changeAlerts = { label: 'Change your alerts', link: `${appUrl()}/dashboard/alerts` };
+  const firstName = c.recipientName?.trim().split(/\s+/)[0];
+  const base = {
+    greeting: firstName ? `Hi ${firstName},` : undefined,
+    headline: title(c),
+    code: c.target,
+    reason: `You get this because email alerts are on for ${name}.`,
+    reasonLink: changeAlerts,
+  };
+  const cause = c.cause ? `What went wrong: ${clip(c.cause)}` : undefined;
+  const present = (lines: (string | undefined)[]) => lines.filter((line): line is string => Boolean(line));
+
+  switch (c.kind) {
+    case 'incident_opened': {
+      const n = c.failures ?? 0;
+      return {
+        ...base,
+        tone: 'down',
+        preview: present([c.cause && clip(c.cause, 100), c.startedAt && `Since ${formatTime(c.startedAt, c.timeZone)}`]).join('. '),
+        paragraphs: present([
+          n > 1 ? `${n} checks in a row failed, so we opened an incident.` : 'A check failed, so we opened an incident.',
+          cause,
+          c.startedAt && `Down since ${formatTime(c.startedAt, c.timeZone)}`,
+        ]),
+        button: { label: 'View the incident', link: c.link },
+        after: 'We keep checking, and will email you once when it recovers.',
+      };
+    }
+    case 'incident_resolved': {
+      const lasted = c.startedAt && c.resolvedAt ? formatDuration(c.resolvedAt.getTime() - c.startedAt.getTime()) : undefined;
+      return {
+        ...base,
+        tone: 'ok',
+        preview: lasted ? `It was down for ${lasted}.` : 'It answers again.',
+        paragraphs: present([
+          `${lasted ? `It was down for ${lasted}. ` : ''}You do not need to do anything.`,
+          cause,
+          c.startedAt && `Went down: ${formatTime(c.startedAt, c.timeZone)}`,
+          c.resolvedAt && `Back since: ${formatTime(c.resolvedAt, c.timeZone)}`,
+        ]),
+        button: { label: 'View the incident', link: c.link },
+        after: 'The full timeline stays on the incident page.',
+      };
+    }
+    case 'ssl_expiring':
+      return {
+        ...base,
+        tone: 'warning',
+        preview: 'Renew it before then, or your API will stop working for its users.',
+        paragraphs: present([
+          'Renew the certificate before then. After that, browsers and API clients will refuse to connect and your checks will fail.',
+          c.certExpiresAt && `Expires: ${formatTime(c.certExpiresAt, c.timeZone)}`,
+        ]),
+        button: { label: 'View this API', link: c.link },
+        reason: `You get this because certificate warnings are on for ${name}.`,
+      };
+    case 'test_alert':
+      return {
+        ...base,
+        tone: 'info',
+        preview: 'Email alerts work. Nothing is wrong with your API.',
+        paragraphs: ['Nothing is wrong. You asked for a test, and it reached you. A real alert comes to this same address.'],
+        button: { label: 'View your alerts', link: c.link },
+        after: 'Did it land in spam? Mark it as not spam, so that real alerts reach your inbox.',
+        reason: 'You get this because you pressed "Send test alert".',
+      };
+  }
+}
+
 export function emailFor(c: AlertContent, to: string): Email {
-  const heading = title(c);
-  const lines = facts(c);
-  const text = [heading, '', ...lines.map((l) => `${l.label}: ${l.value}`), '', `Details: ${c.link}`].join('\n');
-  const rows = lines
-    .map((l) => `<tr><td style="padding:2px 12px 2px 0;color:#555">${escapeHtml(l.label)}</td><td>${escapeHtml(l.value)}</td></tr>`)
-    .join('');
-  const color = c.kind === 'incident_opened' ? '#b91c1c' : c.kind === 'incident_resolved' ? '#15803d' : c.kind === 'ssl_expiring' ? '#b45309' : '#374151';
-  const html =
-    `<div style="font-family:system-ui,sans-serif;max-width:520px">` +
-    `<h2 style="color:${color};margin:0 0 12px">${escapeHtml(heading)}</h2>` +
-    `<table style="border-collapse:collapse">${rows}</table>` +
-    `<p><a href="${escapeHtml(c.link)}">Open in API Sentinel</a></p></div>`;
-  const prefix = c.kind === 'incident_opened' ? '[Down]' : c.kind === 'incident_resolved' ? '[Recovered]' : c.kind === 'ssl_expiring' ? '[Certificate]' : '[Test]';
-  return { to, subject: `${prefix} ${clip(c.monitorName, 80)}`, text, html };
+  return { to, subject: title(c).replace(/\s+/g, ' '), ...renderLetter(letterFor(c)) };
 }
 
 const COLORS = { incident_opened: 0xb91c1c, incident_resolved: 0x15803d, test_alert: 0x6b7280, ssl_expiring: 0xb45309 } as const;

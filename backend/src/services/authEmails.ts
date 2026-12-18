@@ -1,38 +1,40 @@
+import { renderLetter } from './emailLayout.js';
 import type { Email } from './mail.service.js';
 
-const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+// These two emails never include the account's name. Anyone can sign up with somebody else's address, so a
+// name here would let a stranger choose text that we then send to that address.
 
-function build(to: string, subject: string, intro: string, button: string, link: string, outro: string): Email {
+export function verificationEmail(to: string, link: string): Email {
   return {
     to,
-    subject,
-    text: `${intro}\n\n${link}\n\n${outro}`,
-    html:
-      `<div style="font-family:system-ui,sans-serif;max-width:520px"><p>${escapeHtml(intro)}</p>` +
-      `<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 16px;background:#111827;color:#fff;border-radius:6px;text-decoration:none">${escapeHtml(button)}</a></p>` +
-      `<p style="color:#555">${escapeHtml(outro)}</p></div>`,
+    subject: 'Confirm your email for API Sentinel',
+    ...renderLetter({
+      preview: 'One click, then alerts can reach you here.',
+      tone: 'info',
+      headline: 'Confirm your email address',
+      paragraphs: ['Once this address is confirmed, we can email you when one of your APIs goes down.', 'The link works for 24 hours.'],
+      button: { label: 'Confirm email', link },
+      after: 'If you did not create an account, you can ignore this email.',
+      reason: 'Sent because someone signed up to API Sentinel with this address.',
+    }),
   };
 }
 
-export function verificationEmail(to: string, link: string): Email {
-  return build(
-    to,
-    'Confirm your email for API Sentinel',
-    'Confirm this address to receive alerts from API Sentinel. The link works for 24 hours.',
-    'Confirm email',
-    link,
-    'If you did not create an account, you can ignore this email.'
-  );
-}
-
 export function passwordResetEmail(to: string, link: string): Email {
-  return build(
+  return {
     to,
-    'Reset your API Sentinel password',
-    'Someone asked to reset the password for this account. The link works for one hour and only once.',
-    'Choose a new password',
-    link,
-    'If this was not you, ignore this email: your password stays as it is.'
-  );
+    subject: 'Reset your API Sentinel password',
+    ...renderLetter({
+      preview: 'The link works once, for one hour.',
+      tone: 'info',
+      headline: 'Choose a new password',
+      paragraphs: [
+        'Someone asked to reset the password for this account. If it was you, choose a new one now. This signs you out everywhere.',
+        'The link works once, for one hour.',
+      ],
+      button: { label: 'Choose a new password', link },
+      after: 'If this was not you, ignore this email. Your password stays as it is.',
+      reason: 'Sent because a password reset was requested for this address.',
+    }),
+  };
 }

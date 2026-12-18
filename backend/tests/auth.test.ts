@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { SessionModel } from '../src/models/session.model.js';
 import { UserModel } from '../src/models/user.model.js';
 import { SESSION_TTL_MS } from '../src/services/session.service.js';
+import { createApiKey } from '../src/services/apiKey.service.js';
+import { as, createTestUser } from './helpers/auth.js';
 import { clearTestDb, connectTestDb, disconnectTestDb } from './helpers/db.js';
 
 let app: import('express').Application;
@@ -20,7 +22,7 @@ afterAll(async () => {
 });
 beforeEach(clearTestDb);
 
-const creds = { email: 'Ada@Example.com', password: 'correct horse battery' };
+const creds = { name: 'Ada Lovelace', email: 'Ada@Example.com', password: 'correct horse battery' };
 
 function sidFrom(res: request.Response): string {
   const cookies = res.headers['set-cookie'] as unknown as string[] | undefined;
@@ -71,6 +73,11 @@ describe('POST /api/auth/signup', () => {
     ['a short password', { ...creds, password: 'short' }],
     ['an over-long password', { ...creds, password: 'x'.repeat(129) }],
     ['a bad email', { ...creds, email: 'not-an-email' }],
+    ['no name', { ...creds, name: undefined }],
+    ['a blank name', { ...creds, name: '   ' }],
+    ['an over-long name', { ...creds, name: 'x'.repeat(81) }],
+    ['a name with a line break', { ...creds, name: 'Ada\nLovelace' }],
+    ['a name that flips text direction', { ...creds, name: 'Ada\u202Egnp' }],
     ['no body', {}],
   ])('rejects %s with 400', async (_label, body) => {
     const res = await signup(body);
@@ -214,7 +221,7 @@ describe('rate limits', () => {
     const limited = createApp({ authLimits: { ...HIGH, signupPerHour: 2 } });
     const statuses = [];
     for (let i = 0; i < 3; i++) {
-      const res = await request(limited).post('/api/auth/signup').send({ email: `u${i}@example.com`, password: creds.password });
+      const res = await request(limited).post('/api/auth/signup').send({ name: 'U', email: `u${i}@example.com`, password: creds.password });
       statuses.push(res.status);
     }
     expect(statuses).toEqual([201, 201, 429]);
@@ -244,5 +251,58 @@ describe('rate limits', () => {
       statuses.push((await request(limited).post('/api/auth/login').send({ email: `x${i}@example.com`, password: 'whatever password' })).status);
     }
     expect(statuses).toEqual([401, 401, 429]);
+  });
+});
+
+describe('the profile', () => {
+  it('is saved at sign-up and returned by sign-up, login and me', async () => {
+    const created = await signup({ ...creds, name: '  Ada Lovelace ', timeZone: 'Asia/Kolkata' });
+    expect(created.body.user).toMatchObject({ name: 'Ada Lovelace', timeZone: 'Asia/Kolkata', emailVerified: false });
+    const login = await request(app).post('/api/auth/login').send(creds);
+    expect(login.body.user).toEqual(created.body.user);
+    const me = await request(app).get('/api/auth/me').set('Cookie', sidFrom(created).split(';')[0]!);
+    expect(me.body.user).toEqual(created.body.user);
+  });
+
+  it.each([undefined, 'Mars/Olympus', '+05:30', 42, 'x'.repeat(500)])('signs up without a time zone when the browser sends %s', async (timeZone) => {
+    const res = await signup({ ...creds, timeZone });
+    expect(res.status).toBe(201);
+    expect(res.body.user.timeZone).toBeNull();
+  });
+
+  it('is null for an account made before profiles existed', async () => {
+    const user = await createTestUser('old@example.com');
+    const me = await as(app, user).get('/api/auth/me');
+    expect(me.body.user).toMatchObject({ name: null, timeZone: null });
+  });
+
+  it('changes only the fields it is sent, and only for the signed-in account', async () => {
+    const ada = await createTestUser('ada@example.com');
+    const bob = await createTestUser('bob@example.com');
+    const named = await as(app, ada).patch('/api/auth/me').send({ name: 'Ada', email: 'x@example.com', emailVerified: true });
+    expect(named.status).toBe(200);
+    expect(named.body.user).toEqual({ id: ada.id, email: 'ada@example.com', emailVerified: false, name: 'Ada', timeZone: null });
+    const zoned = await as(app, ada).patch('/api/auth/me').send({ timeZone: 'Europe/Paris' });
+    expect(zoned.body.user).toMatchObject({ name: 'Ada', timeZone: 'Europe/Paris' });
+    expect((await UserModel.findById(bob.id))!.name).toBeUndefined();
+  });
+
+  it.each([{}, { name: '' }, { name: null }, { name: 'a\nb' }, { timeZone: 'Mars/Olympus' }, { timeZone: '' }, { email: 'x@example.com' }])(
+    'answers 400 to %j',
+    async (body) => {
+      const user = await createTestUser('ada@example.com');
+      const res = await as(app, user).patch('/api/auth/me').send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBeTruthy();
+    }
+  );
+
+  it('needs a session and a CSRF token, and an API key cannot change it', async () => {
+    const user = await createTestUser('ada@example.com');
+    expect((await request(app).patch('/api/auth/me').send({ name: 'X' })).status).toBe(401);
+    expect((await request(app).patch('/api/auth/me').set('Cookie', user.cookie).send({ name: 'X' })).status).toBe(403);
+    const { key } = await createApiKey(user.id, 'k', 'write');
+    expect((await request(app).patch('/api/auth/me').set('Authorization', `Bearer ${key}`).send({ name: 'X' })).status).toBe(401);
+    expect((await UserModel.findById(user.id))!.name).toBeUndefined();
   });
 });

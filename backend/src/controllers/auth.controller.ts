@@ -16,6 +16,7 @@ import {
   RESET_PASSWORD_TTL_MS,
   VERIFY_EMAIL_TTL_MS,
 } from '../services/authTokens.service.js';
+import { isTimeZone, profileName, profileTimeZone } from '../validation/profile.js';
 import { queueAuthEmail, sentAuthEmailRecently } from '../services/notification.service.js';
 
 /** Do not send a second email of the same kind to one account within this time. */
@@ -28,7 +29,17 @@ const newPassword = z
   .min(10, 'Password must be at least 10 characters')
   .max(128, 'Password must be at most 128 characters');
 
-const signupSchema = z.object({ email, password: newPassword });
+const signupSchema = z.object({
+  name: profileName,
+  email,
+  password: newPassword,
+  // Detected by the browser, not typed. One this server does not know must not stop the sign-up.
+  timeZone: z.unknown().optional().transform((value) => (isTimeZone(value) ? value : undefined)),
+});
+
+const profileSchema = z
+  .object({ name: profileName.optional(), timeZone: profileTimeZone.optional() })
+  .refine((p) => p.name !== undefined || p.timeZone !== undefined, 'Nothing to change');
 
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().min(1).max(254),
@@ -47,17 +58,27 @@ function cookieOptions() {
   };
 }
 
-async function startSession(
-  res: Response,
-  user: { id: string; email: string; emailVerifiedAt?: Date | null },
-  status: number
-) {
+interface AccountFields {
+  id: string;
+  email: string;
+  emailVerifiedAt?: Date | null;
+  name?: string | null;
+  timeZone?: string | null;
+}
+
+/** The account as every auth endpoint returns it. */
+const accountView = (user: AccountFields) => ({
+  id: user.id,
+  email: user.email,
+  emailVerified: Boolean(user.emailVerifiedAt),
+  name: user.name ?? null,
+  timeZone: user.timeZone ?? null,
+});
+
+async function startSession(res: Response, user: AccountFields, status: number) {
   const { token, csrfToken } = await createSession(user.id);
   res.cookie(SESSION_COOKIE, token, cookieOptions());
-  res.status(status).json({
-    user: { id: user.id, email: user.email, emailVerified: Boolean(user.emailVerifiedAt) },
-    csrfToken,
-  });
+  res.status(status).json({ user: accountView(user), csrfToken });
 }
 
 async function sendVerificationEmail(userId: string) {
@@ -73,14 +94,14 @@ export async function signup(req: Request, res: Response) {
   const parsed = signupSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ message: firstIssue(parsed.error) });
 
-  const { email, password } = parsed.data;
+  const { name, email, password, timeZone } = parsed.data;
   if (await UserModel.exists({ email })) {
     return res.status(409).json({ message: 'An account with this email already exists' });
   }
 
   let user;
   try {
-    user = await UserModel.create({ email, passwordHash: await hashPassword(password) });
+    user = await UserModel.create({ name, email, timeZone, passwordHash: await hashPassword(password) });
   } catch (err: any) {
     // Two sign-ups with the same email racing past the check above hit the unique index.
     if (err?.code === 11000) {
@@ -125,9 +146,19 @@ export async function logout(req: Request, res: Response) {
 export async function me(req: Request, res: Response) {
   const auth = req.auth!;
   res.json({
-    user: { id: auth.userId, email: auth.email, emailVerified: auth.emailVerified },
+    user: { id: auth.userId, email: auth.email, emailVerified: auth.emailVerified, name: auth.name, timeZone: auth.timeZone },
     csrfToken: auth.csrfToken,
   });
+}
+
+/** PATCH /api/auth/me { name?, timeZone? }: changes the signed-in account's profile. */
+export async function updateMe(req: Request, res: Response) {
+  const parsed = profileSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ message: firstIssue(parsed.error) });
+  const changes = Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined));
+  const user = await UserModel.findByIdAndUpdate(req.auth!.userId, { $set: changes }, { new: true });
+  if (!user) return res.status(404).json({ message: 'Account not found' });
+  res.json({ user: accountView(user) });
 }
 
 /** POST /api/auth/verify-email { token }: confirms the address the token was sent to. */

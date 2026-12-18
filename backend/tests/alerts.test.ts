@@ -126,14 +126,14 @@ describe('alerts for an outage', () => {
     await deliverAll();
     expect(brevoCalls()).toHaveLength(1);
     const down = JSON.parse(brevoCalls()[0]![1].body);
-    expect(down.subject).toBe('[Down] Orders API');
+    expect(down.subject).toBe('Orders API is down');
     expect(down.to).toEqual([{ email: 'ada@example.com' }]);
     expect(down.textContent).toContain('https://app.sentinel.test/dashboard/incidents/');
 
     await runChecks(String(config._id), [UP, UP, UP, UP], 7);
     await deliverAll();
     expect(brevoCalls()).toHaveLength(2);
-    expect(JSON.parse(brevoCalls()[1]![1].body).subject).toBe('[Recovered] Orders API');
+    expect(JSON.parse(brevoCalls()[1]![1].body).subject).toBe('Orders API has recovered');
 
     const all = await deliveries();
     expect(all.map((d) => [d.kind, d.status])).toEqual([

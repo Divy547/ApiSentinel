@@ -33,6 +33,7 @@ export function as(app: Application, user: TestUser) {
     get: (url: string) => withAuth(request(app).get(url), false),
     post: (url: string) => withAuth(request(app).post(url), true),
     put: (url: string) => withAuth(request(app).put(url), true),
+    patch: (url: string) => withAuth(request(app).patch(url), true),
     delete: (url: string) => withAuth(request(app).delete(url), true),
   };
 }

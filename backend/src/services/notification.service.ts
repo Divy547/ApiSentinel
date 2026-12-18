@@ -8,8 +8,9 @@ import type { DeliveryKind, DeliveryStatus } from '../models/delivery.model.js';
 import { IncidentModel } from '../models/incident.model.js';
 import { UserModel } from '../models/user.model.js';
 import type { NotificationJobData } from '../queue/notificationQueue.js';
+import { formatTime } from '../utils/format.js';
 import { withTimeout } from '../utils/withTimeout.js';
-import { discordPayload, emailFor, formatTime, slackPayload, webhookPayload } from './alertMessages.js';
+import { discordPayload, emailFor, requestLine, slackPayload, webhookPayload } from './alertMessages.js';
 import type { AlertContent } from './alertMessages.js';
 import { passwordResetEmail, verificationEmail } from './authEmails.js';
 import { DeliveryError, DeliverySkipped } from './deliveryError.js';
@@ -159,7 +160,8 @@ export async function dispatchIncidentAlerts(
       // Hold the alert back. The incident itself stays open and visible; the sweeper tries again when the window ends.
       const first = await IncidentModel.updateOne({ _id: incident._id, openAlertsHeldUntil: { $exists: false } }, { $set: { openAlertsHeldUntil: window.endsAt } });
       if (first.modifiedCount === 1) {
-        await addIncidentEvent(incident._id, 'alert_held', `Down alert held back: maintenance window "${window.name}" until ${formatTime(window.endsAt)}`);
+        const owner = await UserModel.findById(incident.userId).select('timeZone').lean();
+        await addIncidentEvent(incident._id, 'alert_held', `Down alert held back: maintenance window "${window.name}" until ${formatTime(window.endsAt, owner?.timeZone)}`);
       } else {
         await IncidentModel.updateOne({ _id: incident._id }, { $set: { openAlertsHeldUntil: window.endsAt } }); // the window was extended
       }
@@ -241,8 +243,8 @@ export async function sentAuthEmailRecently(userId: Types.ObjectId | string, kin
 
 // ------------------------------------------------------------------- sending
 
-async function loadContent(d: InstanceType<typeof DeliveryModel>): Promise<AlertContent> {
-  const base = { deliveryId: String(d._id) };
+async function loadContent(d: InstanceType<typeof DeliveryModel>, user: { name?: string | null; timeZone?: string | null }): Promise<AlertContent> {
+  const base = { deliveryId: String(d._id), recipientName: user.name, timeZone: user.timeZone };
   if (d.kind === 'test_alert') {
     const config = d.apiConfigId ? await ApiConfigModel.findById(d.apiConfigId).select('name').lean() : null;
     return {
@@ -254,20 +256,21 @@ async function loadContent(d: InstanceType<typeof DeliveryModel>): Promise<Alert
     };
   }
   if (d.kind === 'ssl_expiring') {
-    const config = d.apiConfigId ? await ApiConfigModel.findById(d.apiConfigId).select('name').lean() : null;
+    const config = d.apiConfigId ? await ApiConfigModel.findById(d.apiConfigId).select('name method url').lean() : null;
     if (!config || !d.certExpiresAt) throw new DeliverySkipped('The monitor was deleted');
     return {
       ...base,
       kind: 'ssl_expiring',
       monitorName: config.name,
       monitorId: String(d.apiConfigId),
+      target: requestLine(config.method, config.url),
       certExpiresAt: d.certExpiresAt,
       daysLeft: Math.max(0, Math.floor((d.certExpiresAt.getTime() - Date.now()) / DAY_MS)),
       link: `${appUrl()}/dashboard/monitors/${d.apiConfigId}`,
     };
   }
   const incident = d.incidentId ? await IncidentModel.findById(d.incidentId).lean() : null;
-  const config = incident ? await ApiConfigModel.findById(incident.apiConfigId).select('name').lean() : null;
+  const config = incident ? await ApiConfigModel.findById(incident.apiConfigId).select('name method url failuresToOpen').lean() : null;
   if (!incident || !config) throw new DeliverySkipped('The monitor or its incident was deleted');
   return {
     ...base,
@@ -275,6 +278,8 @@ async function loadContent(d: InstanceType<typeof DeliveryModel>): Promise<Alert
     monitorName: config.name,
     monitorId: String(incident.apiConfigId),
     incidentId: String(incident._id),
+    target: requestLine(config.method, config.url),
+    failures: config.failuresToOpen,
     cause: incident.cause,
     startedAt: incident.startedAt,
     openedAt: incident.openedAt,
@@ -284,7 +289,7 @@ async function loadContent(d: InstanceType<typeof DeliveryModel>): Promise<Alert
 }
 
 async function deliver(d: InstanceType<typeof DeliveryModel>): Promise<void> {
-  const user = await UserModel.findById(d.userId).select('email emailVerifiedAt').lean();
+  const user = await UserModel.findById(d.userId).select('email emailVerifiedAt name timeZone').lean();
   if (!user) throw new DeliverySkipped('The account no longer exists');
 
   if (d.kind === 'verify_email' || d.kind === 'password_reset') {
@@ -301,7 +306,7 @@ async function deliver(d: InstanceType<typeof DeliveryModel>): Promise<void> {
     return;
   }
 
-  const content = await loadContent(d);
+  const content = await loadContent(d, user);
 
   if (d.channelType === 'email') {
     // Alerts go only to an address its owner has confirmed, so an account cannot be used to mail a stranger.

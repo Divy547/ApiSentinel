@@ -11,6 +11,9 @@ export interface AuthContext {
   userId: string;
   email: string;
   emailVerified: boolean;
+  /** Null for accounts that have not given them yet, and for requests made with an API key. */
+  name: string | null;
+  timeZone: string | null;
   csrfToken: string;
   sessionId: string;
   /** Set only when the request was authenticated with an API key (then csrfToken and sessionId are empty). */
@@ -38,7 +41,7 @@ export async function resolveSession(token: unknown): Promise<AuthContext | null
   // The TTL index removes expired sessions only about once a minute, so check here too.
   if (session.expiresAt.getTime() <= Date.now()) return null;
 
-  const user = await UserModel.findById(session.userId).select('email emailVerifiedAt');
+  const user = await UserModel.findById(session.userId).select('email emailVerifiedAt name timeZone');
   if (!user) {
     await session.deleteOne();
     return null;
@@ -53,6 +56,8 @@ export async function resolveSession(token: unknown): Promise<AuthContext | null
     userId: user.id,
     email: user.email,
     emailVerified: Boolean(user.emailVerifiedAt),
+    name: user.name ?? null,
+    timeZone: user.timeZone ?? null,
     csrfToken: session.csrfToken,
     sessionId: session.id,
   };
