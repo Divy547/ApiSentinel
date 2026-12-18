@@ -8,7 +8,7 @@ Context captured 2026-12-18 on top of commit `2774ff8`, after a bug-fix pass; up
 
 Two independent apps, no root `package.json` or workspace tooling.
 
-One git repo, at the root (`ApiSentinel`). The nested `backend/.git` and `frontend/.git` were removed on 2026-12-18; a backup is at `~/Projects/ApiSentinel-nested-git-backup-2026-12-18.tar.gz`. The old GitHub repos `ApiSentinel-Backend` and `ApiSentinel-Frontend` are superseded and still to be archived.
+One git repo, at the root (`ApiSentinel`). The nested `backend/.git` and `frontend/.git` were removed on 2026-12-18; a backup is at `~/Projects/ApiSentinel-nested-git-backup-2026-12-18.tar.gz`. The old GitHub repos `ApiSentinel-Backend` and `ApiSentinel-Frontend` are superseded and being archived by the owner. The old suspended Render service was deleted. Phase 0 of `plan.md` is complete; Phase 1 is next.
 
 - `backend/`: Express 5, Mongoose 9, node-cron, axios, TypeScript (ESM)
 - `frontend/`: Next.js 16 App Router, React 19, Tailwind 4, Recharts, lucide-react, axios
