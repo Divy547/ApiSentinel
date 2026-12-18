@@ -38,6 +38,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.build.json --noEmit && tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "migrate:assign-owner": "bun scripts/assignOwner.ts"
   }
 }
