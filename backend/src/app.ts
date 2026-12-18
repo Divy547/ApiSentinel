@@ -6,6 +6,7 @@ import apiMonitorRoutes from "./routes/apiMonitorLog.route.js";
 import settingsRoute from "./routes/settings.route.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import cors from "cors";
+import mongoose from "mongoose";
 
 const app: Application = express();
 
@@ -25,6 +26,17 @@ app.use(
 );
 
 app.use(express.json({ limit: '100kb' }));
+
+// Liveness probe for hosts and uptime pingers. It answers 200 whenever the process
+// is up, so a database outage does not make a host restart the service.
+app.get("/health", (_req, res) => {
+  res.json({
+    status: "ok",
+    db: mongoose.connection.readyState === 1 ? "up" : "down",
+    uptimeSec: Math.round(process.uptime()),
+  });
+});
+
 app.use('/api', testRoute);
 app.use("/api/settings", settingsRoute);
 app.use('/api/configs', apiConfigRoutes);

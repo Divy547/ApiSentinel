@@ -8,6 +8,44 @@ The project is built with a clear separation between the frontend and backend, a
 
 ---
 
+## 🚀 Getting started
+
+You need [Bun](https://bun.sh) and Docker (for a local MongoDB; Redis is started too but unused until the job-queue phase).
+
+```bash
+# 1. Start MongoDB and Redis (if a port is taken: MONGO_PORT=27018 REDIS_PORT=6380 docker compose up -d)
+docker compose up -d
+
+# 2. Backend, on http://localhost:3001
+cd backend
+cp .env.example .env        # defaults match docker-compose.yml and the frontend example
+bun install
+bun run dev
+
+# 3. Frontend, on http://localhost:3000 (in a second terminal)
+cd frontend
+cp .env.example .env.local
+bun install
+bun run dev
+```
+
+The backend refuses to start, and lists every problem, if an environment variable is missing or invalid. See `backend/.env.example` for what each one does.
+
+`GET /health` on the backend returns `{ "status": "ok", "db": "up" }`.
+
+### Checks
+
+CI (`.github/workflows/ci.yml`) runs these on every push. Run them yourself before pushing:
+
+```bash
+cd backend  && bun run typecheck && bun run test && bun run build
+cd frontend && node_modules/.bin/tsc --noEmit && bun run lint && bun run build
+```
+
+Backend tests run against a throwaway in-memory MongoDB. The first run downloads a `mongod` binary (about 170 MB).
+
+---
+
 ## 🔍 Problem Statement
 
 Developers often face challenges such as:
@@ -47,29 +85,33 @@ This structure keeps concerns separated while allowing smooth collaboration with
 
 ## 📁 Folder Structure
 
-api-sentinel/
-│
-├── frontend/
-│ ├── public/ # Static assets (images, icons, etc.)
-│ ├── src/
-│ │ ├── components/ # Reusable UI components
-│ │ ├── pages/ # Application pages / routes
-│ │ ├── styles/ # Global and component-level styles
-│ │ └── utils/ # Helper functions and utilities
-│ └── package.json # Frontend dependencies and scripts
-│
-├── backend/
-│ ├── src/
-│ │ ├── routes/ # API route definitions
-│ │ ├── controllers/ # Request handling logic
-│ │ ├── services/ # Core business logic
-│ │ ├── models/ # Database models / schemas
-│ │ └── utils/ # Utility functions
-│ ├── config/ # Configuration files
-│ └── package.json # Backend dependencies and scripts
-│
-├── .gitignore # Git ignore rules
-└── README.md # Project documentation
+```
+ApiSentinel/
+├── backend/                 Express 5 + Mongoose, TypeScript (ESM)
+│   ├── src/
+│   │   ├── config/          Environment validation
+│   │   ├── controllers/     Request handling
+│   │   ├── db/              MongoDB connection
+│   │   ├── middlewares/     Error handler, rate limiting
+│   │   ├── models/          Mongoose schemas
+│   │   ├── routes/          Route definitions
+│   │   ├── services/        Request runner and the monitoring cron job
+│   │   ├── types/
+│   │   ├── utils/           URL guard (SSRF protection), validators
+│   │   ├── app.ts           Express app
+│   │   └── server.ts        Startup
+│   └── tests/               Vitest + Supertest
+├── frontend/                Next.js 16 (App Router), React 19, Tailwind 4
+│   ├── app/                 Routes
+│   ├── components/ui/       Screens and components
+│   ├── context/             Settings provider
+│   └── services/            API calls (axios)
+├── .github/workflows/       CI
+├── docker-compose.yml       Local MongoDB and Redis
+└── plan.md                  Build plan
+```
+
+---
 
 ## 📌 Conclusion
 

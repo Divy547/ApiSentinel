@@ -2,18 +2,18 @@
 
 API monitoring website. Users register HTTP endpoints; the backend pings each one every minute, stores the result in MongoDB, and the frontend shows health, response times and logs. Single-tenant: there is no auth and no user model.
 
-Context captured 2026-12-18 on top of commit `2774ff8`, after a bug-fix pass. Update this file when the facts below change.
+Context captured 2026-12-18 on top of commit `2774ff8`, after a bug-fix pass; updated the same day after Phase 0 of `plan.md` (repo merge, tests, CI). Update this file when the facts below change.
 
 ## Layout
 
 Two independent apps, no root `package.json` or workspace tooling.
 
-The folder holds three git repos that track the same files: the root (`ApiSentinel`), `backend/` (`ApiSentinel-Backend`) and `frontend/` (`ApiSentinel-Frontend`). Check which one a git command runs in; a commit in one does not reach the others.
+One git repo, at the root (`ApiSentinel`). The nested `backend/.git` and `frontend/.git` were removed on 2026-12-18; a backup is at `~/Projects/ApiSentinel-nested-git-backup-2026-12-18.tar.gz`. The old GitHub repos `ApiSentinel-Backend` and `ApiSentinel-Frontend` are superseded and still to be archived.
 
 - `backend/`: Express 5, Mongoose 9, node-cron, axios, TypeScript (ESM)
 - `frontend/`: Next.js 16 App Router, React 19, Tailwind 4, Recharts, lucide-react, axios
 
-The folder tree in `README.md` is inaccurate: there is no `frontend/src/` or `backend/config/`. Trust this file or the code.
+`docker-compose.yml` (root) runs local MongoDB and Redis; host ports are `MONGO_PORT` / `REDIS_PORT` (defaults 27017 / 6379). CI is `.github/workflows/ci.yml`.
 
 ## Commands
 
@@ -21,22 +21,24 @@ Run inside the relevant app folder.
 
 | App | Dev | Build | Start | Check |
 |---|---|---|---|---|
-| backend | `bun run dev` (needs Bun) | `bun run build` (tsc to `dist/`) | `bun run start` (node) | `node_modules/.bin/tsc -p tsconfig.build.json --noEmit` |
+| backend | `bun run dev` (needs Bun) | `bun run build` (tsc to `dist/`) | `bun run start` (node) | `bun run typecheck` (build config plus tests), `bun run test` |
 | frontend | `bun run dev` | `bun run build` | `bun run start` | `node_modules/.bin/tsc --noEmit`, `bun run lint` |
 
-- No automated tests. `backend/testMonitor.ts` is a manual script: it needs the backend on port 3001 and at least one config, and waits 70 seconds for a cron run.
-- Baseline on 2026-12-18: both type-checks pass; frontend lint fails with 20 errors (all `no-explicit-any`) and 7 warnings.
+- Backend tests: Vitest + Supertest in `backend/tests/`, run against an in-memory MongoDB (`mongodb-memory-server`, started once in `tests/helpers/globalSetup.ts`, one database per test file). The first run downloads a `mongod` binary into `backend/node_modules/.cache`. No frontend tests yet.
+- `backend/testMonitor.ts` is a manual script: it needs the backend on port 3001 and at least one config, and waits 70 seconds for a cron run.
+- Baseline on 2026-12-18 after Phase 0: backend typecheck passes and 96 tests pass; frontend type-check and build pass; frontend lint has 0 errors and 27 warnings. `@typescript-eslint/no-explicit-any` is set to `warn` in `frontend/eslint.config.mjs` only so CI can pass; Phase 11 turns it back into an error.
+- Package manager is Bun for both apps (`bun.lock`); `backend/package-lock.json` was removed.
 
 ## Environment variables
 
 Env files are gitignored; each app has a `.env.example`. Never commit real values. `MONGO_URI` in the local `backend/.env` is a remote Atlas database, so run tests against a throwaway MongoDB.
 
-- `backend/.env`: `PORT` (3001 locally, code default 3000), `MONGO_URI`, `CLIENT_ORIGIN` (comma-separated CORS origins; defaults to `http://localhost:3000`; trailing slashes are stripped), `ALLOW_PRIVATE_TARGETS` (`true` permits localhost/private targets, development only)
+- `backend/.env` (validated at startup by `src/config/env.ts`, which lists every problem and exits): `PORT` (3001 locally, code default 3000), `MONGO_URI` (required, must be `mongodb://` or `mongodb+srv://`), `CLIENT_ORIGIN` (comma-separated CORS origins; defaults to `http://localhost:3000`; trailing slashes are stripped), `ALLOW_PRIVATE_TARGETS` (`true` permits localhost/private targets, development only)
 - `frontend/.env.local`: `NEXT_PUBLIC_API_BASE` (backend URL, locally `http://localhost:3001`)
 
 ## Backend (`backend/src`)
 
-Startup: `server.ts` loads env, connects to Mongo, starts the cron monitor, then listens. `app.ts` sets up CORS, JSON parsing (100kb limit) and routes. The monitor runs inside the web process, so it needs a long-running host, and two instances would duplicate checks.
+Startup: `server.ts` loads env (`import 'dotenv/config'` must stay the first import, because ES modules evaluate imports before the file body), validates it, connects to Mongo, starts the cron monitor, then listens. `app.ts` sets up CORS, JSON parsing (100kb limit) and routes. The monitor runs inside the web process, so it needs a long-running host, and two instances would duplicate checks.
 
 | Endpoint | Purpose |
 |---|---|
@@ -46,6 +48,7 @@ Startup: `server.ts` loads env, connects to Mongo, starts the cron monitor, then
 | `GET /api/monitor/logs?apiConfigId=&limit=50` | Logs, newest first; `apiConfigId` required |
 | `GET, PUT /api/settings` | Singleton settings document, created on first read |
 | `POST /api/test` | Ad hoc request; validated, 30 requests/min per IP |
+| `GET /health` | Liveness probe: `{ status, db, uptimeSec }`, always 200 while the process is up |
 
 The frontend does not use `/api/test` yet. Errors are handled by `middlewares/errorHandler.ts` and returned as `{ message }`; `/api/test` returns `{ success: false, error }`.
 
@@ -58,7 +61,7 @@ Models:
 Services:
 
 - `services/apiExecuter.ts`: the shared request runner. Never throws on HTTP status; returns `{ success, statusCode, responseTime, data, headers, error }`. Timeout is 10s by default, capped at 30s, and covers DNS and redirects. Redirects are followed manually so `assertSafeUrl` (`utils/urlGuards.ts`) checks every hop.
-- `services/apiMonitor.service.ts`: cron `* * * * *`, checks all configs in parallel, skips a cycle if the previous one is still running.
+- `services/apiMonitor.service.ts`: cron `* * * * *` calls `runMonitoringCycle()`, which checks all configs in parallel and skips if the previous cycle is still running. `isUpStatus()` holds the up/down rule.
 
 ## Frontend (`frontend`)
 
@@ -96,4 +99,4 @@ Services:
 - The landing page promises "instant alerts", but alerts appear only on the dashboard; nothing is sent.
 - Dashboard "Uptime" is the share of APIs up right now, not uptime over time. "Average Response Time" plots the latest value of each API, not a time series.
 - There is no UI for testing an API on demand, though the backend supports it.
-- No automated tests or CI.
+- No frontend tests. CI exists but has not yet run on GitHub (nothing has been pushed since it was added).

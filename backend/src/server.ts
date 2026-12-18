@@ -1,26 +1,24 @@
-import dotenv from 'dotenv';
-dotenv.config();
+// Must be the first import: ES modules evaluate imports before the rest of this
+// file, so a later dotenv.config() call would run after app.ts had read process.env.
+import 'dotenv/config';
 
 import app from './app.js';
+import { loadEnv } from './config/env.js';
 import { connectMongo } from './db/mongo.js';
-
 import { startApiMonitoringService } from './services/apiMonitor.service.js';
 
-
-const PORT = Number(process.env.PORT) || 3000;
-
-async function starjserver() {
+async function startServer() {
   try {
-    await connectMongo(process.env.MONGO_URI!);
+    const env = loadEnv();
+    await connectMongo(env.MONGO_URI);
     startApiMonitoringService();
-    app.listen(PORT, () => {
-      console.log(`Server running at http://localhost:${PORT}`);
+    app.listen(env.PORT, () => {
+      console.log(`Server running at http://localhost:${env.PORT}`);
     });
-
   } catch (error) {
-    console.error('Failed to start server:', error);
+    console.error('Failed to start server:', error instanceof Error ? error.message : error);
     process.exit(1);
   }
 }
 
-starjserver();
+startServer();
