@@ -2,8 +2,8 @@ export interface MonitorLog {
   _id: string;
   apiConfigId: string;
   isUp: boolean;
-  statusCode?: number;
+  statusCode?: number | null;
   responseTime: number;
-  error?: string;
+  error?: string | null;
   checkedAt: string;
 }

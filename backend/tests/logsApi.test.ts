@@ -103,6 +103,10 @@ describe('filters', () => {
     const range = await get({ from: new Date(T0 + 2 * 60_000).toISOString(), to: new Date(T0 + 3 * 60_000).toISOString() });
     expect(range.body.logs.map((l: any) => l.responseTime)).toEqual([3000, 500]);
     expect((await get({ minResponseMs: 2000 })).body.logs.map((l: any) => l.responseTime)).toEqual([4000, 3000]);
+    // Healthy is up and no slower than the limit; slow is up and slower
+    expect((await get({ maxResponseMs: 500 })).body.logs.map((l: any) => l.responseTime)).toEqual([500, 50]);
+    expect((await get({ minResponseMs: 100, maxResponseMs: 3000 })).body.logs.map((l: any) => l.responseTime)).toEqual([3000, 500]);
+    expect((await get({ maxResponseMs: 'slow' })).status).toBe(400);
     expect((await get({ from: 'yesterday-ish' })).status).toBe(400);
     expect((await get({ minResponseMs: 'fast' })).status).toBe(400);
   });

@@ -7,6 +7,9 @@ import ChartCard from "@/components/ui/ChartCard";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { getConfigsWithStatus } from "@/services/apiConfig";
 import { getMonitorLogs } from "@/services/monitorLogs";
+import { getOverview } from "@/services/stats";
+import type { Overview } from "@/services/stats";
+import { formatSlot } from "@/utils/history";
 import { useSettings } from "@/context/SettingsProvider";
 
 import {
@@ -54,9 +57,8 @@ export default function Dashboard() {
     const [apiCards, setApiCards] = useState<UiApiCard[]>([]);
     const [loading, setLoading] = useState(true);
 
-    const [responseTimeData, setResponseTimeData] = useState<
-        { time: string; ms: number }[]
-    >([]);
+    // Uptime and response times over the last 24 hours, worked out by the server from every check
+    const [overview, setOverview] = useState<Overview | null>(null);
 
     // ✅ classify uses dynamic threshold from settings
     const classify = useCallback(
@@ -117,29 +119,17 @@ export default function Dashboard() {
         [classify]
     );
 
-    const buildGlobalResponseTimeChart = useCallback(async (withStatus: any[]) => {
-        const points = withStatus
-            .filter((c) => c.latest?.isUp && typeof c.latest?.responseTime === "number")
-            .map((c) => ({
-                time: new Date(c.latest.checkedAt || Date.now()).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                }),
-                ms: c.latest.responseTime,
-            }))
-            .slice(0, 12)
-            .reverse();
-
-        setResponseTimeData(points);
-    }, []);
-
     // ✅ Combined reload function (clean)
     const reloadDashboard = useCallback(async () => {
-        const data = await loadConfigs();
+        const [data, stats] = await Promise.all([
+            loadConfigs(),
+            // A failure here only leaves the 24-hour figures as they were
+            getOverview("24h").catch(() => null),
+        ]);
+        if (stats) setOverview(stats);
         if (!data) return;
         await buildApiCards(data);
-        await buildGlobalResponseTimeChart(data);
-    }, [loadConfigs, buildApiCards, buildGlobalResponseTimeChart]);
+    }, [loadConfigs, buildApiCards]);
 
     // ✅ auto refresh based on settings
     useEffect(() => {
@@ -191,21 +181,17 @@ export default function Dashboard() {
         return Date.now() - lastSeenCheck.getTime() < 2 * 60 * 1000; // last 2 min
     }, [lastSeenCheck]);
 
-    const avgResponseTime = useMemo(() => {
-        const times = configs
-            .filter((c) => c.latest?.isUp && typeof c.latest.responseTime === "number")
-            .map((c) => c.latest.responseTime);
+    // Over the last 24 hours and every check, not just the latest one of each API
+    const avgResponseTime = overview?.totals.avgResponseMs ?? null;
+    const uptimePercent = overview?.totals.uptimePct ?? null;
 
-        if (times.length === 0) return null;
-        return Math.round(times.reduce((a, b) => a + b, 0) / times.length);
-    }, [configs]);
-
-    const uptimePercent = useMemo(() => {
-        const checked = configs.filter((c) => c.latest);
-        if (checked.length === 0) return null;
-        const up = checked.filter((c) => c.latest.isUp).length;
-        return Math.round((up / checked.length) * 1000) / 10;
-    }, [configs]);
+    const responseTimeData = useMemo(
+        () =>
+            (overview?.points ?? [])
+                .filter((p) => p.avgResponseMs !== null)
+                .map((p) => ({ time: formatSlot(p.at, overview!.resolution, "24h"), ms: p.avgResponseMs as number })),
+        [overview]
+    );
 
     const uptimeData = useMemo(() => {
         const up = uptimePercent ?? 0;
@@ -284,8 +270,8 @@ export default function Dashboard() {
                         </h1>
                         <p className="text-gray-600 mb-6">
                             Real-time API health monitoring with automated checks on the schedule you set for each API.
-                            Track response times, uptime percentages, and get instant alerts when
-                            issues arise.
+                            Track response times and uptime over time, and get alerted by email, Discord, Slack or webhook when
+                            an incident opens.
                         </p>
                         <div className="flex items-center gap-6">
                             <div className="flex items-center gap-2">
@@ -406,7 +392,7 @@ export default function Dashboard() {
             {/* Charts Section */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Response Time Chart */}
-                <ChartCard title="Average Response Time" className="lg:col-span-2">
+                <ChartCard title="Average Response Time (last 24 hours)" className="lg:col-span-2">
                     {!hasApis || !hasResponseChart ? (
                         <EmptyState
                             title="No response time data"
@@ -446,7 +432,7 @@ export default function Dashboard() {
                                         dataKey="ms"
                                         stroke="#4F46E5"
                                         strokeWidth={2}
-                                        dot={{ fill: "#4F46E5", r: 4 }}
+                                        dot={responseTimeData.length > 48 ? false : { fill: "#4F46E5", r: 4 }}
                                         activeDot={{ r: 6 }}
                                     />
                                 </LineChart>
@@ -456,7 +442,7 @@ export default function Dashboard() {
                 </ChartCard>
 
                 {/* Uptime Chart */}
-                <ChartCard title="Uptime">
+                <ChartCard title="Uptime (last 24 hours)">
                     {uptimePercent === null ? (
                         <EmptyState
                             title="No uptime data"
@@ -491,7 +477,7 @@ export default function Dashboard() {
                                 <p className="text-2xl font-bold text-gray-900">
                                     {uptimePercent ?? "—"}%
                                 </p>
-                                <p className="text-sm text-gray-600">Overall Uptime</p>
+                                <p className="text-sm text-gray-600">of checks were up</p>
                             </div>
                         </div>
                     )}
@@ -511,7 +497,7 @@ export default function Dashboard() {
                     <p className="text-3xl font-bold text-gray-900">{counts.healthy}</p>
                 </div>
                 <div className="bg-white rounded-lg border border-gray-200 p-6">
-                    <p className="text-sm text-gray-600 mb-2">Avg Response Time</p>
+                    <p className="text-sm text-gray-600 mb-2">Avg Response Time (24h)</p>
                     <p className="text-3xl font-bold text-gray-900">
                         {avgResponseTime ?? "—"}
                         <span className="text-lg text-gray-600 ml-1">ms</span>

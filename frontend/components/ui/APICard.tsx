@@ -1,4 +1,5 @@
 "use client";
+import Link from 'next/link';
 import { LineChart, Line, ResponsiveContainer } from 'recharts';
 import MethodBadge from './MethodBadge';
 import StatusBadge from './StatusBadge';
@@ -20,7 +21,10 @@ export default function APICard({ api }: APICardProps) {
     const { settings } = useSettings();
 
     return (
-        <div className="bg-white rounded-lg border border-gray-200 p-6 hover:shadow-lg hover:-translate-y-1 transition-all duration-200 cursor-pointer">
+        <Link
+            href={`/dashboard/monitors/${api.id}`}
+            className="block bg-white rounded-lg border border-gray-200 p-6 hover:shadow-lg hover:-translate-y-1 transition-all duration-200"
+        >
             <div className="flex items-start justify-between mb-4">
                 <div>
                     <h3 className="font-semibold text-gray-900 mb-2">{api.name}</h3>
@@ -52,6 +56,6 @@ export default function APICard({ api }: APICardProps) {
                     </LineChart>
                 </ResponsiveContainer>
             </div>
-        </div>
+        </Link>
     );
 }

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Plus, Edit2, Trash2, Pause, Play } from 'lucide-react';
 import MethodBadge from './MethodBadge';
 import StatusBadge from './StatusBadge';
@@ -160,7 +161,9 @@ export default function APIManagement() {
                                         >
                                             {/* Name */}
                                             <td className="px-6 py-4">
-                                                <p className="font-medium text-gray-900">{api.name}</p>
+                                                <Link href={`/dashboard/monitors/${api._id}`} className="font-medium text-gray-900 hover:text-indigo-600 hover:underline">
+                                                    {api.name}
+                                                </Link>
 
                                                 <p className="text-xs text-gray-500 mt-1">
                                                     {api.paused ? "Paused" : `Checked every ${api.intervalMin ?? 5} min`}

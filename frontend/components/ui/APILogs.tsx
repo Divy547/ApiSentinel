@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Calendar, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import StatusBadge from "./StatusBadge";
 import { getConfigsWithStatus } from "@/services/apiConfig";
-import { getMonitorLogs } from "@/services/monitorLogs";
-import { useSettings } from "@/context/SettingsProvider"; // ✅ NEW
+import { getLogsPage } from "@/services/monitorLogs";
+import type { LogFilters, LogsPage } from "@/services/monitorLogs";
+import { useSettings } from "@/context/SettingsProvider";
 
 import EmptyState from "@/components/ui/EmptyState";
 import Skeleton from "@/components/ui/Skeleton";
 import Toast from "@/components/ui/Toast";
 import { useToast } from "@/hooks/useToast";
-
+import type { MonitorLog } from "@/types/logs";
 
 type UiLog = {
     id: string;
@@ -20,34 +21,40 @@ type UiLog = {
     responseTime: number | null;
     timestamp: string;
     error: string | null;
-
-    checkedAt: string; // ✅ NEW: ISO string for correct filtering
 };
 
+const PAGE_SIZE = 25;
+
 export default function APILogs() {
-    const { settings } = useSettings(); // ✅ NEW
+    const { settings } = useSettings();
     const { toast, show, close } = useToast();
 
-
-    const [configs, setConfigs] = useState<any[]>([]);
+    const [configs, setConfigs] = useState<{ _id: string; name: string }[]>([]);
     const [selectedAPI, setSelectedAPI] = useState<string>("all"); // stores apiConfigId
     const [selectedStatus, setSelectedStatus] = useState("all");
-    const [currentPage, setCurrentPage] = useState(1);
-
     const [fromDate, setFromDate] = useState<string>("");
     const [toDate, setToDate] = useState<string>("");
+    const [searchText, setSearchText] = useState("");
+    // The search box is sent to the server a moment after typing stops.
+    const [search, setSearch] = useState("");
 
-    const [rawLogs, setRawLogs] = useState<any[]>([]);
+    // The server pages by cursor: page N starts where page N-1 ended, so the cursor for
+    // each page is remembered as it is learned. Changing a filter starts again at page 1.
+    const [page, setPage] = useState(0);
+    const cursors = useRef<(string | null)[]>([null]);
+    const [result, setResult] = useState<LogsPage | null>(null);
     const [loading, setLoading] = useState(false);
 
-    const PAGE_SIZE = 10;
+    function restart() {
+        cursors.current = [null];
+        setPage(0);
+    }
 
     // load configs once
     useEffect(() => {
         async function loadConfigs() {
             try {
-                const data = await getConfigsWithStatus();
-                setConfigs(data);
+                setConfigs(await getConfigsWithStatus());
             } catch (err) {
                 console.error(err);
                 show("error", "Failed to load APIs.");
@@ -55,29 +62,60 @@ export default function APILogs() {
         }
 
         loadConfigs();
-    }, []);
+    }, [show]);
 
-    // when API changes, fetch logs
+    const appliedSearch = useRef("");
     useEffect(() => {
-        let cancelled = false; // ignore a slow response for a previously selected API
+        const timer = setTimeout(() => {
+            const next = searchText.trim();
+            if (next === appliedSearch.current) return;
+            appliedSearch.current = next;
+            setSearch(next);
+            cursors.current = [null];
+            setPage(0);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchText]);
+
+    // The filters, as the server understands them
+    const filters = useMemo<Omit<LogFilters, "apiConfigId" | "before"> | null>(() => {
+        const f: Omit<LogFilters, "apiConfigId" | "before"> = { limit: PAGE_SIZE };
+        if (selectedStatus === "down") f.status = "down";
+        if (selectedStatus === "slow") {
+            f.status = "up";
+            f.minResponseMs = settings.slowThresholdMs;
+        }
+        if (selectedStatus === "healthy") {
+            f.status = "up";
+            f.maxResponseMs = settings.slowThresholdMs;
+        }
+        // Dates are the viewer's calendar days
+        if (fromDate) f.from = new Date(fromDate + "T00:00:00").toISOString();
+        if (toDate) f.to = new Date(toDate + "T23:59:59.999").toISOString();
+        if (search) f.q = search;
+        return f;
+    }, [selectedStatus, fromDate, toDate, search, settings.slowThresholdMs]);
+
+    useEffect(() => {
+        let cancelled = false; // ignore a slow response for filters that have since changed
 
         async function loadLogs() {
-            if (selectedAPI === "all") {
-                setRawLogs([]);
+            if (selectedAPI === "all" || !filters) {
+                setResult(null);
                 setLoading(false);
                 return;
             }
-
             setLoading(true);
             try {
-                const logs = await getMonitorLogs(selectedAPI, 200);
+                const before = cursors.current[page] ?? undefined;
+                const data = await getLogsPage({ ...filters, apiConfigId: selectedAPI, before });
                 if (cancelled) return;
-                setRawLogs(logs);
-                setCurrentPage(1);
+                cursors.current[page + 1] = data.nextCursor;
+                setResult(data);
             } catch (err) {
                 if (cancelled) return;
                 console.error(err);
-                setRawLogs([]);
+                setResult(null);
                 show("error", "Failed to load logs.");
             } finally {
                 if (!cancelled) setLoading(false);
@@ -87,59 +125,33 @@ export default function APILogs() {
         return () => {
             cancelled = true;
         };
-    }, [selectedAPI, show]);
+    }, [selectedAPI, filters, page, show]);
 
     // map backend log -> UI status badge
-    const computeBadgeStatus = (log: any): "healthy" | "slow" | "down" => {
+    const computeBadgeStatus = (log: MonitorLog): "healthy" | "slow" | "down" => {
         if (!log.isUp) return "down";
-        if ((log.responseTime ?? 0) > settings.slowThresholdMs) return "slow"; // ✅ dynamic threshold
+        if ((log.responseTime ?? 0) > settings.slowThresholdMs) return "slow";
         return "healthy";
     };
 
-    // transform backend logs into UI table format
     const logs: UiLog[] = useMemo(() => {
-        if (selectedAPI === "all") return [];
-
-        const apiName =
-            configs.find((c) => c._id === selectedAPI)?.name || "Unknown API";
-
-        return rawLogs.map((l) => ({
+        if (!result) return [];
+        const apiName = configs.find((c) => c._id === selectedAPI)?.name || "Unknown API";
+        return result.logs.map((l) => ({
             id: l._id,
             apiName,
             status: computeBadgeStatus(l),
-            responseTime: l.isUp ? l.responseTime : null,
+            // A check with no answer has no meaningful time
+            responseTime: l.statusCode != null ? l.responseTime : null,
             timestamp: new Date(l.checkedAt).toLocaleString(),
             error: l.error || null,
-
-            checkedAt: l.checkedAt, // ✅ save real date for filtering
         }));
-    }, [rawLogs, configs, selectedAPI, settings.slowThresholdMs]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [result, configs, selectedAPI, settings.slowThresholdMs]);
 
-    // filters
-    const filteredLogs = useMemo(() => {
-        return logs.filter((log) => {
-            if (selectedStatus !== "all" && log.status !== selectedStatus) return false;
-
-            // ✅ Date filter now uses checkedAt ISO, NOT formatted timestamp
-            if (fromDate) {
-                const logDate = new Date(log.checkedAt);
-                if (logDate < new Date(fromDate + "T00:00:00")) return false;
-            }
-            if (toDate) {
-                const logDate = new Date(log.checkedAt);
-                if (logDate > new Date(toDate + "T23:59:59")) return false;
-            }
-
-            return true;
-        });
-    }, [logs, selectedStatus, fromDate, toDate]);
-
-    // pagination
-    const totalPages = Math.max(1, Math.ceil(filteredLogs.length / PAGE_SIZE));
-    const paginatedLogs = filteredLogs.slice(
-        (currentPage - 1) * PAGE_SIZE,
-        currentPage * PAGE_SIZE
-    );
+    const total = result?.total ?? 0;
+    const firstShown = total === 0 ? 0 : page * PAGE_SIZE + 1;
+    const lastShown = page * PAGE_SIZE + logs.length;
 
     // dropdown options
     const apis = configs.map((c) => ({ id: c._id, name: c.name }));
@@ -162,7 +174,10 @@ export default function APILogs() {
                         </label>
                         <select
                             value={selectedAPI}
-                            onChange={(e) => setSelectedAPI(e.target.value)}
+                            onChange={(e) => {
+                                setSelectedAPI(e.target.value);
+                                restart();
+                            }}
                             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors text-sm"
                         >
                             <option value="all">Select an API...</option>
@@ -183,7 +198,7 @@ export default function APILogs() {
                             value={selectedStatus}
                             onChange={(e) => {
                                 setSelectedStatus(e.target.value);
-                                setCurrentPage(1);
+                                restart();
                             }}
                             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors text-sm"
                         >
@@ -206,7 +221,7 @@ export default function APILogs() {
                                     value={fromDate}
                                     onChange={(e) => {
                                         setFromDate(e.target.value);
-                                        setCurrentPage(1);
+                                        restart();
                                     }}
                                     className="w-full px-3 py-2 pl-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors text-sm"
                                 />
@@ -219,7 +234,7 @@ export default function APILogs() {
                                     value={toDate}
                                     onChange={(e) => {
                                         setToDate(e.target.value);
-                                        setCurrentPage(1);
+                                        restart();
                                     }}
                                     className="w-full px-3 py-2 pl-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors text-sm"
                                 />
@@ -227,6 +242,18 @@ export default function APILogs() {
                             </div>
                         </div>
                     </div>
+                </div>
+                <div className="mt-4 relative">
+                    <input
+                        type="search"
+                        aria-label="Search error messages"
+                        value={searchText}
+                        onChange={(e) => setSearchText(e.target.value)}
+                        placeholder="Search error messages, for example timed out or 503"
+                        maxLength={100}
+                        className="w-full px-3 py-2 pl-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors text-sm"
+                    />
+                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
             </div>
 
@@ -274,19 +301,23 @@ export default function APILogs() {
                                         </td>
                                     </tr>
                                 ))
-                            ) : paginatedLogs.length === 0 ? (
+                            ) : logs.length === 0 ? (
                                 /* ✅ Case 2: API selected but no logs */
                                 <tr>
                                     <td colSpan={5} className="p-6">
                                         <EmptyState
-                                            title="No logs yet"
-                                            description="Wait for the next scheduled check or check if the API is reachable."
+                                            title={filters && Object.keys(filters).length > 1 ? "No logs match these filters" : "No logs yet"}
+                                            description={
+                                                filters && Object.keys(filters).length > 1
+                                                    ? "Try a wider date range or clear the filters. Check logs are kept for a limited time."
+                                                    : "Wait for the next scheduled check or check if the API is reachable."
+                                            }
                                         />
                                     </td>
                                 </tr>
                             ) : (
                                 /* ✅ Case 3: show logs */
-                                paginatedLogs.map((log, index) => (
+                                logs.map((log, index) => (
                                     <tr
                                         key={log.id}
                                         className={`hover:bg-gray-50 transition-colors ${index % 2 === 0 ? "bg-white" : "bg-gray-50/50"
@@ -336,48 +367,28 @@ export default function APILogs() {
                 </div>
 
                 {/* Pagination */}
-                {selectedAPI !== "all" && !loading && filteredLogs.length > 0 && (
-
+                {selectedAPI !== "all" && !loading && logs.length > 0 && (
                     <div className="flex items-center justify-between px-6 py-4 border-t border-gray-200 bg-gray-50">
                         <p className="text-sm text-gray-600">
-                            Showing{" "}
-                            <span className="font-medium">
-                                {filteredLogs.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}
-                            </span>{" "}
-                            to{" "}
-                            <span className="font-medium">
-                                {Math.min(currentPage * PAGE_SIZE, filteredLogs.length)}
-                            </span>{" "}
-                            of <span className="font-medium">{filteredLogs.length}</span> results
+                            Showing <span className="font-medium">{firstShown}</span> to{" "}
+                            <span className="font-medium">{lastShown}</span> of{" "}
+                            <span className="font-medium">{total}</span> results
                         </p>
 
                         <div className="flex items-center gap-2">
                             <button
-                                onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                                disabled={currentPage === 1}
+                                onClick={() => setPage(Math.max(0, page - 1))}
+                                disabled={page === 0}
+                                aria-label="Newer logs"
                                 className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <ChevronLeft className="w-5 h-5" />
                             </button>
-
-                            <div className="flex gap-1">
-                                {[...Array(totalPages)].map((_, i) => (
-                                    <button
-                                        key={i}
-                                        onClick={() => setCurrentPage(i + 1)}
-                                        className={`px-3 py-1 text-sm font-medium rounded-lg transition-colors ${currentPage === i + 1
-                                            ? "bg-indigo-600 text-white"
-                                            : "text-gray-600 hover:bg-gray-100"
-                                            }`}
-                                    >
-                                        {i + 1}
-                                    </button>
-                                ))}
-                            </div>
-
+                            <span className="text-sm text-gray-600">Page {page + 1}</span>
                             <button
-                                onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-                                disabled={currentPage === totalPages}
+                                onClick={() => setPage(page + 1)}
+                                disabled={!result?.nextCursor}
+                                aria-label="Older logs"
                                 className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <ChevronRight className="w-5 h-5" />

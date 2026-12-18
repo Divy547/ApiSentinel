@@ -37,13 +37,13 @@ function parseDate(value: unknown): Date | null | undefined {
 }
 
 /**
- * GET /api/monitor/logs?apiConfigId=&limit=50&before=&status=up|down&from=&to=&minResponseMs=&q=
+ * GET /api/monitor/logs?apiConfigId=&limit=50&before=&status=up|down&from=&to=&minResponseMs=&maxResponseMs=&q=
  * Newest first. Filters are applied by the database, and `before` (the `nextCursor` of the
  * previous page) continues where it stopped. Answers { logs, nextCursor, total }: `total` counts
  * everything the filters match, not just this page.
  */
 export async function getMonitorLogs(req: Request, res: Response) {
-  const { apiConfigId, limit, before, status, minResponseMs, q } = req.query;
+  const { apiConfigId, limit, before, status, q } = req.query;
 
   if (!apiConfigId || typeof apiConfigId !== "string") {
     return res.status(400).json({ message: "apiConfigId is required" });
@@ -65,11 +65,16 @@ export async function getMonitorLogs(req: Request, res: Response) {
   if (from === null || to === null) return res.status(400).json({ message: "from and to must be dates" });
   if (from || to) filter.checkedAt = { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) };
 
-  if (minResponseMs !== undefined) {
-    const min = Number(minResponseMs);
-    if (!Number.isFinite(min) || min < 0) return res.status(400).json({ message: "minResponseMs must be a number" });
-    filter.responseTime = { $gt: min };
+  // Slower than minResponseMs, and/or no slower than maxResponseMs: together they tell "slow" from "healthy".
+  const timeBounds: Record<string, number> = {};
+  for (const [name, op] of [["minResponseMs", "$gt"], ["maxResponseMs", "$lte"]] as const) {
+    const raw = req.query[name];
+    if (raw === undefined) continue;
+    const value = Number(raw);
+    if (raw === "" || !Number.isFinite(value) || value < 0) return res.status(400).json({ message: `${name} must be a number` });
+    timeBounds[op] = value;
   }
+  if (Object.keys(timeBounds).length > 0) filter.responseTime = timeBounds;
 
   const search = asString(q)?.trim();
   if (q !== undefined && (typeof q !== "string" || search!.length > MAX_SEARCH_LENGTH)) {
