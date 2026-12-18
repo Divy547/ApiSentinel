@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { ApiConfigModel } from '../models/apiConfig.models.js';
 import { ApiMonitorLogModel } from '../models/apiMonitorLog.model.js';
+import { IncidentModel } from '../models/incident.model.js';
 import { maxMonitorsPerUser } from '../config/limits.js';
 import { prepareHeadersForSave, serializeConfig } from '../services/configSecrets.js';
 import { parseRules } from '../validation/rules.js';
@@ -9,7 +10,7 @@ import { removeMonitorSchedule, syncMonitorSchedule } from '../services/schedule
 
 // Only these fields can be set by a client. Anything else, above all userId, is ignored.
 // `headers` and `rules` are validated separately in readEditable.
-const EDITABLE_FIELDS = ['name', 'method', 'url', 'queryParams', 'body', 'timeOutMs', 'intervalMin'] as const;
+const EDITABLE_FIELDS = ['name', 'method', 'url', 'queryParams', 'body', 'timeOutMs', 'intervalMin', 'failuresToOpen', 'successesToClose'] as const;
 
 type Editable = { ok: true; fields: Record<string, unknown> } | { ok: false; message: string };
 
@@ -106,6 +107,7 @@ export async function deleteApiConfig(req: Request, res: Response) {
   if (!deleted) return res.status(404).json({ message: "Config not found" });
   await removeMonitorSchedule(String(deleted._id));
   await ApiMonitorLogModel.deleteMany({ apiConfigId: deleted._id });
+  await IncidentModel.deleteMany({ apiConfigId: deleted._id });
   res.json({ message: "Deleted", id: req.params.id });
 }
 

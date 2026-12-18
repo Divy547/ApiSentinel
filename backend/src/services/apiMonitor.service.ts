@@ -3,6 +3,7 @@ import { ApiMonitorLogModel } from "../models/apiMonitorLog.model.js";
 import { executeApiTest } from "./apiExecuter.js";
 import { decryptHeaders } from "./configSecrets.js";
 import { evaluateRules } from "./checkRules.js";
+import { evaluateIncident } from "./incident.service.js";
 import type { Rules, RuleFailure } from "./checkRules.js";
 
 export { isUpStatus } from "./checkRules.js";
@@ -15,6 +16,7 @@ export type CheckOutcome =
 /**
  * Checks one monitor once and stores one log. `slot` is the scheduled time of this check:
  * a second check for the same slot (a retry, or another worker) is dropped by the unique index.
+ * After each check it opens or closes the monitor's incident (see incident.service.ts).
  * Throws only for unexpected failures such as a database error, so the job can be retried.
  */
 export async function checkMonitor(configId: string, slot?: Date): Promise<CheckOutcome> {
@@ -72,8 +74,14 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
       slot,
     });
   } catch (err: any) {
-    if (err?.code === 11000) return { status: "duplicate" };
+    if (err?.code === 11000) {
+      // A retry of a check that was already saved. The earlier attempt may have died before
+      // it looked at incidents, so do that now: it is safe to repeat.
+      await evaluateIncident(config);
+      return { status: "duplicate" };
+    }
     throw err;
   }
+  await evaluateIncident(config);
   return { status: "recorded", isUp, statusCode, responseTime };
 }

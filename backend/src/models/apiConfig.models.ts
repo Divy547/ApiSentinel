@@ -4,6 +4,19 @@ import { isValidUrl } from '../utils/validator.js';
 export const INTERVALS_MIN = [1, 5, 15, 30];
 export const DEFAULT_INTERVAL_MIN = 5;
 
+// Incident thresholds: how many checks in a row open an incident, and close it again.
+export const DEFAULT_FAILURES_TO_OPEN = 3;
+export const DEFAULT_SUCCESSES_TO_CLOSE = 2;
+export const MAX_INCIDENT_THRESHOLD = 10;
+
+const thresholdField = (defaultValue: number) => ({
+  type: Number,
+  default: defaultValue,
+  min: 1,
+  max: MAX_INCIDENT_THRESHOLD,
+  validate: { validator: Number.isInteger, message: '{PATH} must be a whole number' },
+});
+
 const ApiConfigSchema = new Schema(
   {
     // The account that owns this monitor. Every query must filter on it.
@@ -73,6 +86,9 @@ const ApiConfigSchema = new Schema(
       enum: INTERVALS_MIN,
       default: DEFAULT_INTERVAL_MIN
     },
+    // Consecutive failed checks that open an incident, and good ones that close it.
+    failuresToOpen: thresholdField(DEFAULT_FAILURES_TO_OPEN),
+    successesToClose: thresholdField(DEFAULT_SUCCESSES_TO_CLOSE),
     // A paused monitor keeps its history but is not checked.
     paused: {
       type: Boolean,
