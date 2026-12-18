@@ -8,10 +8,10 @@ Context captured 2026-12-18 on top of commit `2774ff8`, after a bug-fix pass; up
 
 Two independent apps, no root `package.json` or workspace tooling.
 
-One git repo, at the root (`ApiSentinel`). The nested `backend/.git` and `frontend/.git` were removed on 2026-12-18; a backup is at `~/Projects/ApiSentinel-nested-git-backup-2026-12-18.tar.gz`. The old GitHub repos `ApiSentinel-Backend` and `ApiSentinel-Frontend` are superseded and being archived by the owner. The old suspended Render service was deleted. Phases 0-9 of `plan.md` are built; Phase 10 (AI summary) was dropped on 2026-12-19; Phase 11 (frontend redesign and launch) is next.
+One git repo, at the root (`ApiSentinel`). The nested `backend/.git` and `frontend/.git` were removed on 2026-12-18; a backup is at `~/Projects/ApiSentinel-nested-git-backup-2026-12-18.tar.gz`. The old GitHub repos `ApiSentinel-Backend` and `ApiSentinel-Frontend` are superseded and being archived by the owner. The old suspended Render service was deleted. Phases 0-9 of `plan.md` are built; Phase 10 (AI summary) was dropped on 2026-12-19; round 1 of Phase 11 (redesign and account improvements) is built on the branch `phase-11-redesign` (merge to `master` only when the owner says so); launch work (demo account, error tracking, hosting, README) has not started.
 
 - `backend/`: Express 5, Mongoose 9, node-cron, axios, TypeScript (ESM)
-- `frontend/`: Next.js 16 App Router, React 19, Tailwind 4, Recharts, lucide-react, axios
+- `frontend/`: Next.js 16 App Router, React 19, Tailwind 4, shadcn/ui (Radix), motion, next-themes, sonner, Recharts, lucide-react, axios
 
 `docker-compose.yml` (root) runs local MongoDB and Redis, and with `--profile app` the API and worker as two containers (`backend/Dockerfile`); host ports are `MONGO_PORT` / `REDIS_PORT` (defaults 27017 / 6379). CI is `.github/workflows/ci.yml`.
 
@@ -22,12 +22,13 @@ Run inside the relevant app folder.
 | App | Dev | Build | Start | Check |
 |---|---|---|---|---|
 | backend | `bun run dev` (needs Bun) | `bun run build` (tsc to `dist/`) | `bun run start` (node) | `bun run typecheck` (build config plus tests), `bun run test` |
-| frontend | `bun run dev` | `bun run build` | `bun run start` | `node_modules/.bin/tsc --noEmit`, `bun run lint` |
+| frontend | `bun run dev` | `bun run build` | `bun run start` | `node_modules/.bin/tsc --noEmit`, `bun run lint`, `bun run test:e2e` |
 
-- Backend tests: Vitest + Supertest in `backend/tests/`, run against an in-memory MongoDB (`mongodb-memory-server`, started once in `tests/helpers/globalSetup.ts`, one database per test file). The first run downloads a `mongod` binary into `backend/node_modules/.cache`. No frontend tests yet.
+- Backend tests: Vitest + Supertest in `backend/tests/`, run against an in-memory MongoDB (`mongodb-memory-server`, started once in `tests/helpers/globalSetup.ts`, one database per test file). The first run downloads a `mongod` binary into `backend/node_modules/.cache`. The frontend has browser tests only (next point).
 - Queue tests need a real Redis: `TEST_REDIS_URL`, default `redis://127.0.0.1:6380` (locally: `docker run -d --name apisentinel-test-redis -p 127.0.0.1:6380:6379 redis:7-alpine`; CI uses a service container). Each test file uses its own key prefix.
 - The old manual script `backend/testMonitor.ts` was removed in Phase 2: it called unauthenticated endpoints and waited on the cron job.
-- Baseline on 2026-12-19 after Phase 9: backend typecheck passes and 641 tests pass (they need a Redis, see below); frontend type-check and build pass; frontend lint has 0 errors and 22 warnings. `@typescript-eslint/no-explicit-any` is set to `warn` in `frontend/eslint.config.mjs` only so CI can pass; Phase 11 turns it back into an error.
+- Browser tests: Playwright in `frontend/e2e/` (`bun run test:e2e`; first time `node_modules/.bin/playwright install chromium --only-shell`). `playwright.config.ts` starts its own stack on ports 3198 (web), 3199 (API) and 27599 (in-memory MongoDB) plus the test Redis below. `e2e/api.mjs` sets every backend variable itself and never reads `backend/.env`; emails go to `e2e/.tmp/api.log`, where the tests read verification links. Pausing and resuming a monitor starts a check at once, which is how the outage test avoids waiting a minute. With `CI=1` it builds and runs the production app (which leaves a `.next` pointing at port 3199: run `bun run build` again before `bun run start`).
+- Baseline on 2026-12-19 after Phase 11 round 1: backend typecheck passes and 675 tests pass (they need a Redis, see above); frontend type-check, build and lint pass with 0 errors and 0 warnings; 15 browser tests pass.
 - Package manager is Bun for both apps (`bun.lock`); `backend/package-lock.json` was removed.
 
 ## Environment variables
@@ -47,7 +48,7 @@ Checks (Phase 2): BullMQ queue `monitor-checks`, one repeating job scheduler per
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/auth/signup`, `/login`, `/logout`; `GET /api/auth/me` | Accounts. Login and sign-up return `{ user, csrfToken }` and set the `sid` cookie |
+| `POST /api/auth/signup`, `/login`, `/logout`; `GET, PATCH /api/auth/me` | Accounts. Login and sign-up return `{ user, csrfToken }` and set the `sid` cookie. Sign-up needs `name` and takes `timeZone`; `PATCH /me` changes either (session + CSRF) |
 | `GET, POST /api/configs` | List / create configs |
 | `GET /api/configs/with-status` | Configs, each with its `latest` log |
 | `GET, PUT, DELETE /api/configs/:id` | Read / update / delete one |
@@ -97,7 +98,7 @@ Executor (`services/apiExecuter.ts`): streams the body and reads at most 256 KB 
 
 Models:
 
-- `User`: email (unique, lowercase), passwordHash, emailVerifiedAt
+- `User`: email (unique, lowercase), passwordHash, emailVerifiedAt, `name` and `timeZone` (IANA; both missing on accounts made before Phase 11)
 - `AlertChannel`, `Delivery`, `AuthToken`, `HourlySummary`, `RollupState`: see the Phase 5 and 6 paragraphs above
 - `Session`: tokenHash, userId, csrfToken, expiresAt (TTL index)
 
@@ -113,27 +114,37 @@ Services:
 
 ## Frontend (`frontend`)
 
+Route files in `app/` only set the title and render one component:
+
 | Route | Implementation |
 |---|---|
-| `/` | `app/page.tsx`, landing page |
-| `/login`, `/signup` | `components/ui/AuthForm.tsx` |
-| `/dashboard` | `app/dashboard/page.tsx`: summary, alerts, up to 6 API cards, charts; auto-refreshes every `uiRefreshSec` |
-| `/dashboard/api-management` | `components/ui/APIManagement.tsx` with `AddEditAPIModal.tsx` (interval, headers, `ResponseRulesEditor`, Test now via `TestResultPanel`; `utils/rulesForm.ts` converts form text to the rules payload) |
-| `/dashboard/incidents`, `/dashboard/incidents/[id]` | `components/ui/IncidentList.tsx` (All / Open / Resolved, refreshes every `uiRefreshSec`) and `IncidentDetail.tsx` (summary, timeline, checks). The threshold selects live in `AddEditAPIModal.tsx` |
-| `/dashboard/logs` | `components/ui/APILogs.tsx`: one API at a time, server-side filters (status, dates, error text) and cursor paging, 25 per page |
-| `/dashboard/monitors/[id]` | `MonitorDetail.tsx`: 24h/7d/30d uptime, average/p95 response chart, uptime strip, recent incidents |
-| `/dashboard/alerts` | `AlertChannels.tsx`: channels, test sends, delivery history. Monitor alert settings are in `AddEditAPIModal.tsx` |
-| `/verify-email`, `/forgot-password`, `/reset-password` | public account pages |
+| `/` | `app/page.tsx` + `components/landing/`: `Hero`, `LiquidGradient` (own WebGL shader; rests off screen, still for reduced motion, CSS gradient without WebGL), `NightCard` and `useOutage` (the example outage, labelled as an example) |
+| `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/verify-email` | `components/account/*`, all on `AuthShell` |
+| `/dashboard` | `components/monitors/Dashboard.tsx`: chart, `Attention`, `MonitorTable` |
+| `/dashboard/api-management`, `/dashboard/monitors/[id]`, `/dashboard/logs` | `components/monitors/`: `MonitorsPage`, `MonitorDetail`, `Logs` (25 per page, cursor paging, `?api=<id>` picks the API) |
+| `/dashboard/incidents`, `/[id]` | `components/incidents/` |
+| `/dashboard/alerts`, `/maintenance` | `components/alerts/` |
+| `/dashboard/status-page`, `/api-keys`, `/settings` | `components/settings/` |
 | `/status/[slug]` | `app/status/[slug]/page.tsx`: public, server-rendered from `BACKEND_URL` (revalidate 30 s), no login |
-| `/dashboard/status-page` | `components/ui/StatusPageSettings.tsx`: address, title, monitors with display names, public toggle, link and badge Markdown |
-| `/dashboard/settings` | `components/ui/Settings.tsx` |
 
+Look:
+
+- Colours are tokens in `app/globals.css` (`background`, `card`, `primary`, `ok`, `slow`, `down`, `link`, ... plus the utilities `glass` and `still`). Components use tokens only: no `gray-*`, no hex (the phone in `NightCard` is the one exception). Status always has a word and an icon beside its colour.
+- Theme: next-themes writes `data-mode` on `<html>` (key `api-sentinel-theme`, default: the device). Never use another attribute; a second source caused invisible text in dark mode once.
+- The owner does not want uptime bars or strips anywhere. Emails have no bold text.
+- `components/ui/` holds shadcn parts only, adapted to the tokens; `components/icons/` animated icons (from lucide-animated, MIT); `components/common/` the app's own shared parts.
+
+How things are done:
+
+- Confirm: `const confirm = useConfirm()`, then `await confirm({ title, description, confirmLabel, destructive })`. Toasts: `toast` from sonner. Never the browser's `alert`, `confirm` or `prompt`. Dialogs are opened from code, so `useReturnFocus` (inside the two dialog parts) gives focus back.
+- Adding, editing, importing, pausing and deleting monitors goes through `useMonitorActions(onChange?)` (`context/MonitorActionsProvider.tsx`), which owns the form and import dialogs and tells pages to reload.
+- Data: `useLiveData(load, { pollSec, monitorId?, kinds? })` loads now and again when a live event arrives (`null` = load once). `useMonitors` is the list with its 24 h overview. No data-fetching library.
+- Times: `useDates()` formats and reads times in the account's time zone (`utils/dates.ts`); days in the statistics are UTC days. Only `/status/[slug]` uses the visitor's zone (`LocalTime`).
 - HTTP calls live in `services/`, on the shared axios instance in `services/apiClient.ts`. It uses same-origin `/api/*`; `next.config.ts` rewrites that to `BACKEND_URL`. The instance adds the CSRF header and treats a 401 as logout.
 - `context/AuthProvider.tsx` holds the signed-in user (`useAuth()`). `proxy.ts` (Next 16's middleware) redirects `/dashboard/*` to `/login` when there is no `sid` cookie; `components/layout/RequireAuth.tsx` checks the session itself.
-- `context/LiveProvider.tsx` (inside `app/dashboard/layout.tsx`): one `EventSource` per tab (`services/events.ts`), a new ticket on every (re)connect, exponential backoff, `resync` after each connect. Pages call `useLive().refreshOn(load, { pollSec, monitorId?, kinds? })` instead of their own `setInterval`: it refetches (throttled to 1 per second) when a relevant event arrives and polls at the normal rate while the stream is down, 10 times slower while it is up. `LiveIndicator` in the navbar shows Live / Polling. Used by the dashboard, incident list and detail, and monitor detail.
+- `components/layout/AppShell.tsx`: sidebar, account menu, top bar with `LiveState`, and above every page `VerifyNotice` (until the email is confirmed; can be hidden for the tab, but the Alerts page always says it) and `NameCard` (asks accounts without a name once). Detail pages set their breadcrumb with `<PageCrumb label>`.
+- `context/LiveProvider.tsx` (inside `app/dashboard/layout.tsx`): one `EventSource` per tab (`services/events.ts`), a new ticket on every (re)connect, exponential backoff, `resync` after each connect. `refreshOn` throttles to 1 refetch per second, polls at the normal rate while the stream is down and 10 times slower while it is up.
 - `context/SettingsProvider.tsx` wraps the whole app; read settings with `useSettings()`.
-- Toasts: `useToast()` plus a rendered `<Toast>`.
-- Data is fetched client-side with `useEffect`; there is no data-fetching library.
 
 ## Domain rules
 
@@ -156,5 +167,5 @@ Services:
 - Incidents never expire. No email provider has been set up yet (owner step, `docs/alerts.md`), so on the real deployment email alerts are skipped; alerts to Discord, Slack and webhooks do not need one. Verified only with the `log` provider and local webhooks, never with a real Brevo/Resend account.
 - `ApiMonitorLog` still has no expiry in Atlas and grows by 1,440 documents per API per day until the owner runs `bun run migrate:enable-retention` (deletes data, needs approval). The hourly summaries are built automatically.
 - Logs of configs deleted before the 2026-12-18 fixes are still in the database.
-- The landing page copy has not been revisited since alerts were added (Phase 11).
-- No frontend tests. CI runs on every push and passed on 2026-12-18.
+- The redesign was checked in Chromium only. The liquid background has not been tried on a real phone, and the emails not in real Gmail or Outlook.
+- CI runs on every push: `backend`, `frontend` and `browser` (Playwright).

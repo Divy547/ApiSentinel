@@ -5,6 +5,17 @@ export interface AuthUser {
   email: string;
   /** The owner of the address clicked the link in the verification email. Email alerts need it. */
   emailVerified: boolean;
+  /** Accounts made before names existed have none until the owner adds one. */
+  name: string | null;
+  /** IANA name, for example "Asia/Kolkata". */
+  timeZone: string | null;
+}
+
+export interface SignupDetails {
+  name: string;
+  email: string;
+  password: string;
+  timeZone?: string;
 }
 
 export interface AuthResult {
@@ -12,8 +23,8 @@ export interface AuthResult {
   csrfToken: string;
 }
 
-export async function signup(email: string, password: string): Promise<AuthResult> {
-  return (await apiClient.post("/api/auth/signup", { email, password })).data;
+export async function signup(details: SignupDetails): Promise<AuthResult> {
+  return (await apiClient.post("/api/auth/signup", details)).data;
 }
 
 export async function login(email: string, password: string): Promise<AuthResult> {
@@ -26,6 +37,10 @@ export async function logout(): Promise<void> {
 
 export async function fetchMe(): Promise<AuthResult> {
   return (await apiClient.get("/api/auth/me")).data;
+}
+
+export async function updateProfile(changes: { name?: string; timeZone?: string }): Promise<AuthUser> {
+  return (await apiClient.patch<{ user: AuthUser }>("/api/auth/me", changes)).data.user;
 }
 
 export async function verifyEmail(token: string): Promise<void> {

@@ -1,5 +1,8 @@
-import ForgotPasswordForm from "@/components/ui/ForgotPasswordForm";
+import type { Metadata } from "next";
+import ForgotPasswordForm from "@/components/account/ForgotPasswordForm";
 
-export default function ForgotPasswordPage() {
+export const metadata: Metadata = { title: "Reset your password" };
+
+export default function Page() {
   return <ForgotPasswordForm />;
 }

@@ -1,11 +1,37 @@
 import { apiClient } from "./apiClient";
 import type { RulesPayload } from "@/utils/rulesForm";
+import type { MonitorLog } from "@/types/logs";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 
-export type KVPair = [string, string];
 type KVObj = Record<string, string>;
 
+
+/** A monitor as the API returns it. Header values arrive as "********". */
+export interface Monitor {
+    _id: string;
+    name: string;
+    method: HttpMethod;
+    url: string;
+    headers?: KVObj;
+    queryParams?: KVObj;
+    body?: unknown;
+    rules?: RulesPayload;
+    paused?: boolean;
+    intervalMin?: number;
+    failuresToOpen?: number;
+    successesToClose?: number;
+    alertsEnabled?: boolean;
+    sslWarnings?: boolean;
+    alertChannelIds?: string[] | null;
+    /** When the HTTPS certificate expires, as seen on the latest check. */
+    sslExpiresAt?: string;
+}
+
+export interface MonitorWithStatus extends Monitor {
+    /** The newest check; null before the first one. */
+    latest: MonitorLog | null;
+}
 
 export interface ApiConfigPayload {
     name: string;
@@ -13,7 +39,7 @@ export interface ApiConfigPayload {
     url: string;
     headers: KVObj;
     queryParams: KVObj;
-    body?: any;
+    body?: unknown;
     /** Minutes between checks: 1, 5, 15 or 30. */
     intervalMin?: number;
     /** Failed checks in a row that open an incident (1 to 10, default 3). */
@@ -46,8 +72,8 @@ export async function deleteApiConfig(id: string) {
 }
 
 
-export async function getConfigsWithStatus() {
-    const res = await apiClient.get("/api/configs/with-status");
+export async function getConfigsWithStatus(): Promise<MonitorWithStatus[]> {
+    const res = await apiClient.get<MonitorWithStatus[]>("/api/configs/with-status");
     return res.data;
 }
 
@@ -82,7 +108,7 @@ export interface TestRequest {
     url: string;
     headers: KVObj;
     queryParams: KVObj;
-    body?: any;
+    body?: unknown;
     rules?: RulesPayload;
     /** For a saved monitor: lets "********" headers stand for their saved values. */
     configId?: string;

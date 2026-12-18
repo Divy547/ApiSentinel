@@ -1,158 +1,156 @@
-import Link from 'next/link';
-import { Activity, Zap, BarChart3, Code, ArrowRight } from 'lucide-react';
-import Image from 'next/image';
+import Link from "next/link";
+import { Globe, KeyRound, Lock, ShieldCheck, Upload, Wrench } from "lucide-react";
+import { Logo } from "@/components/common/Logo";
+import { StatusBadge } from "@/components/common/StatusBadge";
+import { Hero } from "@/components/landing/Hero";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+
+const WRAP = "mx-auto w-full max-w-6xl px-5 sm:px-8";
+const H2 = "text-3xl font-semibold tracking-tight text-balance sm:text-4xl";
+
+const STEPS = [
+  { time: "2:14", title: "First check fails", text: "One failure. Nothing is sent yet.", down: true },
+  { time: "2:16", title: "Incident opens", text: "Third failure in a row, the default limit.", down: true },
+  { time: "2:16", title: "Alert goes out", text: "To every channel this API uses, with the cause.", down: true },
+  { time: "2:31", title: "Recovered", text: "Two good checks close it, and you get one message.", down: false },
+];
+
+const RULES = [
+  { rule: "Status is 200", got: "200", ok: true },
+  { rule: "Answers within 800 ms", got: "212 ms", ok: true },
+  { rule: 'data.status equals "ok"', got: '"degraded"', ok: false },
+];
+
+const TOOLS = [
+  { icon: Globe, title: "Public status page", text: "Share uptime for the APIs you pick. Addresses and errors stay private." },
+  { icon: Wrench, title: "Maintenance windows", text: "Hold back alerts during planned work. Still down afterwards? You are told." },
+  { icon: ShieldCheck, title: "Certificate warnings", text: "A reminder 14, 7, 3 and 1 days before an HTTPS certificate expires." },
+  { icon: Upload, title: "Import", text: "Bring in requests from a Postman collection or an OpenAPI file." },
+  { icon: Lock, title: "Encrypted headers", text: "Saved header values, such as tokens, are encrypted and never shown again." },
+  { icon: KeyRound, title: "API keys", text: "Manage your APIs from your own scripts, with read-only or full access." },
+];
+
+const QUESTIONS = [
+  {
+    q: "What counts as down?",
+    a: "No answer, a network error or a 5xx status. You can be stricter: require an exact status, a time limit, some text in the body or a value in the JSON.",
+  },
+  {
+    q: "Will one bad check wake me up?",
+    a: "No. By default an incident opens after three failures in a row. You can set that anywhere from 1 to 10 for each API.",
+  },
+  {
+    q: "Do you keep my response bodies?",
+    a: "No. They are read to run your rules and then dropped. Only the result, the time and the reason for a failure are saved.",
+  },
+  { q: "How many APIs can I watch?", a: "Up to 10 per account, each checked every 1, 5, 15 or 30 minutes." },
+];
 
 export default function LandingPage() {
-  const features = [
-    {
-      icon: Zap,
-      title: 'API Testing',
-      description:
-        'Test your REST APIs with an intuitive interface. Configure methods, headers, and request bodies in seconds.',
-    },
-    {
-      icon: Activity,
-      title: 'Automated Monitoring',
-      description:
-        'Automatic health checks every 1 to 30 minutes, as you choose. Get instant alerts when your APIs go down or slow down.',
-    },
-    {
-      icon: BarChart3,
-      title: 'Visual Dashboards',
-      description:
-        'Track response times, uptime percentages, and performance trends with clean, actionable charts.',
-    },
-    {
-      icon: Code,
-      title: 'Open-Source & Lightweight',
-      description:
-        'No bloat, no enterprise complexity. Just a simple, powerful tool built for developers.',
-    },
-  ];
-
   return (
-    <div className="min-h-screen bg-white">
-      {/* ================= HEADER ================= */}
-      <header className="sticky top-0 z-50 bg-white/80 backdrop-blur border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-2">
-              <Activity className="w-6 h-6 text-indigo-600" strokeWidth={2.5} />
-              <span className="text-lg font-semibold text-gray-900">
-                API Sentinel
-              </span>
+    <>
+      <main>
+        <Hero />
+
+        <section id="how" className={cn(WRAP, "scroll-mt-4 py-20 sm:py-24")}>
+          <h2 className={H2}>
+            One bad minute is noise.
+            <br />
+            Three in a row is an incident.
+          </h2>
+          <p className="mt-3 max-w-[38em] text-lg text-muted-foreground">You choose how many failures count. Every step is saved on the incident, so you can see later what happened and when.</p>
+          <ol className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0">
+            {STEPS.map((step) => (
+              <li key={step.title} className={cn("relative pt-6 pr-6 lg:border-t-2", step.down ? "border-down" : "border-ok")}>
+                <span aria-hidden className={cn("absolute -top-[7px] left-0 hidden size-3 rounded-full ring-4 ring-background lg:block", step.down ? "bg-down" : "bg-ok")} />
+                <p className="font-display text-3xl font-semibold">{step.time}</p>
+                <h3 className="mt-1 text-lg font-semibold">{step.title}</h3>
+                <p className="text-muted-foreground">{step.text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="still border-y">
+          <div className={cn(WRAP, "grid items-center gap-x-16 gap-y-8 py-20 sm:py-24 lg:grid-cols-[1fr_1.1fr]")}>
+            <div>
+              <h2 className={H2}>A 200 is not always good news</h2>
+              <p className="mt-3 text-lg text-muted-foreground">
+                Check what the response says as well as whether it arrives: the status, how long it took, text in the body, or a value in the JSON.
+              </p>
             </div>
-            <div className="flex items-center gap-4">
-              <Link
-                href="/login"
-                className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors"
-              >
-                Log in
-              </Link>
-              <Link
-                href="/signup"
-                className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm"
-              >
-                Get Started
-              </Link>
-            </div>
+            <Card className="glass gap-3">
+              <CardHeader>
+                <CardTitle>Payments API</CardTitle>
+                <CardDescription>Example: 3 rules, 1 not met</CardDescription>
+              </CardHeader>
+              <CardContent className="px-3">
+                <Table>
+                  <TableBody>
+                    {RULES.map(({ rule, got, ok }) => (
+                      <TableRow key={rule}>
+                        <TableCell className="py-3 whitespace-normal">{rule}</TableCell>
+                        <TableCell className="text-right text-muted-foreground">{got}</TableCell>
+                        <TableCell className="w-28 text-right">
+                          <StatusBadge status={ok ? "ok" : "down"} label={ok ? "Passed" : "Failed"} />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
           </div>
-        </div>
-      </header>
+        </section>
 
-      {/* ================= HERO SECTION ================= */}
-      {/* <section className="relative overflow-hidden min-h-screen px-8 flex items-center"> */}
-      <section className="relative overflow-hidden min-h-screen px-8 flex items-center">
-        {/* ===== BACKGROUND LAYER ===== */}
-        <div className="absolute inset-0  overflow-hidden">
-          <Image
-            src="/hero-bg.jpeg"
-            alt="Hero background"
-            fill
-            priority
-            className="object-cover opacity-120"
-          />
-
-          {/* Gradient overlay (softens image) */}
-          <div className="absolute inset-0 bg-gradient-to-br from-indigo-50/70 via-white/70 to-purple-50/70" />
-
-          {/* Organic blobs */}
-          <div className="absolute -top-40 -left-40 w-[520px] h-[420px] bg-indigo-400/30 blur-[150px] rounded-[60%_40%_70%_30%]" />
-          <div className="absolute top-1/4 -right-40 w-[480px] h-[380px] bg-purple-400/30 blur-[150px] rounded-[40%_60%_30%_70%]" />
-          <div className="absolute bottom-[-200px] left-1/4 w-[520px] h-[420px] bg-sky-300/30 blur-[180px] rounded-[55%_45%_65%_35%]" />
-
-          {/* Subtle grid */}
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,#e5e7eb_1px,transparent_0)] [background-size:24px_24px] opacity-20" />
-        </div>
-
-
-
-
-        
-
-        {/* Hero Content */}
-        <div className="relative max-w-4xl mx-auto text-center">
-          <h1 className="text-5xl font-bold text-gray-900 mb-6">
-            Monitor & Test APIs — Without the Bloat
-          </h1>
-          <p className="text-xl text-gray-600 mb-10 max-w-2xl mx-auto">
-            A lightweight, beginner-friendly platform for testing, monitoring,
-            and visualizing the health of your REST APIs. Track uptime, response
-            times, and get instant alerts when things go wrong.
-          </p>
-          <Link
-            href="/signup"
-            className="inline-flex items-center gap-2 px-6 py-3 text-base font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-600/20"
-          >
-            Get Started
-            <ArrowRight className="w-5 h-5" />
-          </Link>
-        </div>
-      </section>
-
-      {/* ================= FEATURES ================= */}
-      <section className="py-20 px-8 bg-gradient-to-b from-white to-gray-50">
-        <div className="max-w-6xl mx-auto">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {features.map((feature, index) => (
-              <div
-                key={index}
-                className="bg-white rounded-xl p-8 border border-gray-200 hover:border-indigo-200 hover:shadow-lg transition-all duration-200"
-              >
-                <div className="w-12 h-12 rounded-lg bg-indigo-100 flex items-center justify-center mb-4">
-                  <feature.icon className="w-6 h-6 text-indigo-600" />
-                </div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">
-                  {feature.title}
+        <section className={cn(WRAP, "py-20 sm:py-24")}>
+          <h2 className={H2}>The rest of the toolbox</h2>
+          <div className="mt-10 grid gap-x-12 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
+            {TOOLS.map(({ icon: Icon, title, text }) => (
+              <div key={title}>
+                <h3 className="flex items-center gap-2.5 text-lg font-semibold">
+                  <Icon className="size-5 text-link" aria-hidden />
+                  {title}
                 </h3>
-                <p className="text-gray-600">
-                  {feature.description}
-                </p>
+                <p className="mt-1 text-muted-foreground">{text}</p>
               </div>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ================= FOOTER ================= */}
-      <footer className="py-12 px-8 border-t border-gray-200">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Activity
-                className="w-5 h-5 text-indigo-600"
-                strokeWidth={2.5}
-              />
-              <span className="font-semibold text-gray-900">
-                API Sentinel
-              </span>
-            </div>
-            <p className="text-sm text-gray-600">
-              © 2026 API Sentinel. Open-source and lightweight.
-            </p>
+        <section className={cn(WRAP, "grid gap-x-16 gap-y-6 pb-20 sm:pb-24 lg:grid-cols-[1fr_1.6fr]")}>
+          <h2 className={H2}>Questions</h2>
+          <Accordion type="single" collapsible defaultValue={QUESTIONS[0].q}>
+            {QUESTIONS.map(({ q, a }) => (
+              <AccordionItem key={q} value={q}>
+                <AccordionTrigger className="text-base font-semibold">{q}</AccordionTrigger>
+                <AccordionContent className="max-w-[58ch] text-base text-muted-foreground">{a}</AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </section>
+
+        <section className="still border-t">
+          <div className={cn(WRAP, "flex flex-wrap items-center justify-between gap-6 py-16")}>
+            <h2 className={H2}>Watch your first API in a minute</h2>
+            <Button size="lg" className="h-12 px-6 text-base" asChild>
+              <Link href="/signup">Start monitoring</Link>
+            </Button>
           </div>
+        </section>
+      </main>
+      <footer className="border-t">
+        <div className={cn(WRAP, "flex flex-wrap items-center justify-between gap-4 py-8 text-sm text-muted-foreground")}>
+          <Logo className="text-base text-foreground" />
+          <a href="/api/docs" className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+            API docs
+          </a>
         </div>
       </footer>
-    </div>
+    </>
   );
 }

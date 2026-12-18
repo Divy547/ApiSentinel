@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { AppSettings } from "@/types/settings.type";
 import { getSettings, saveSettings } from "@/services/settings";
 import { useAuth } from "@/context/AuthProvider";
@@ -25,7 +25,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const { status } = useAuth();
 
   // Load settings from backend
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const data = await getSettings();
@@ -38,16 +38,16 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   // Update settings on backend + sync local state
-  const update = async (patch: Partial<AppSettings>) => {
+  const update = useCallback(async (patch: Partial<AppSettings>) => {
     const next = await saveSettings(patch);
-    setSettings({
-      slowThresholdMs: next.slowThresholdMs ?? settings.slowThresholdMs,
-      uiRefreshSec: next.uiRefreshSec ?? settings.uiRefreshSec,
-    });
-  };
+    setSettings((prev) => ({
+      slowThresholdMs: next.slowThresholdMs ?? prev.slowThresholdMs,
+      uiRefreshSec: next.uiRefreshSec ?? prev.uiRefreshSec,
+    }));
+  }, []);
 
   // Settings belong to the signed-in account, so load them once login is confirmed
   // and drop them on logout.
@@ -58,7 +58,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       setSettings(defaultSettings);
       setLoading(false);
     }
-  }, [status]);
+  }, [status, refresh]);
 
   const value = useMemo(
     () => ({
@@ -67,7 +67,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       refresh,
       update,
     }),
-    [settings, loading]
+    [settings, loading, refresh, update]
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

@@ -45,6 +45,7 @@ CI (`.github/workflows/ci.yml`) runs these on every push. Run them yourself befo
 ```bash
 cd backend  && bun run typecheck && bun run test && bun run build
 cd frontend && node_modules/.bin/tsc --noEmit && bun run lint && bun run build
+cd frontend && bun run test:e2e   # the whole app in a browser, on throwaway databases (needs Redis)
 ```
 
 Backend tests run against a throwaway in-memory MongoDB. The first run downloads a `mongod` binary (about 170 MB). Queue tests also need a real Redis: set `TEST_REDIS_URL`, or start one on the default test address with `docker run -d -p 127.0.0.1:6380:6379 redis:7-alpine`.

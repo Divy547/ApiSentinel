@@ -1,10 +1,14 @@
 import { Suspense } from "react";
-import AuthForm from "@/components/ui/AuthForm";
+import type { Metadata } from "next";
+import LoginForm from "@/components/account/LoginForm";
 
-export default function LoginPage() {
+export const metadata: Metadata = { title: "Log in" };
+
+// It reads the query string, which is only known in the browser
+export default function Page() {
   return (
     <Suspense>
-      <AuthForm mode="login" />
+      <LoginForm />
     </Suspense>
   );
 }

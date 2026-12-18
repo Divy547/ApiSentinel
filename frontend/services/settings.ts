@@ -10,7 +10,3 @@ export async function saveSettings(payload: Partial<AppSettings>): Promise<AppSe
   const res = await apiClient.put("/api/settings", payload);
   return res.data;
 }
-
-export async function updateSettings(payload: any) {
-  return (await apiClient.put("/api/settings", payload)).data;
-}

@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CircleCheck, CircleDashed, CircleX, TriangleAlert } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { LocalTime } from "@/components/common/LocalTime";
+import { StatusBadge } from "@/components/common/StatusBadge";
+import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import type { MonitorState, OverallState, PublicStatus } from "@/services/statusPage";
+import type { Status } from "@/utils/status";
 
 // Rendered on the server for visitors who are not logged in. The data comes straight from the
 // backend's public endpoint (never through the browser), and Next keeps each page for 30 seconds.
@@ -23,109 +31,112 @@ async function load(slug: string): Promise<Result> {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const result = await load((await params).slug);
-  return { title: "status" in result ? result.status.title : "Status" };
+  return { title: { absolute: "status" in result ? result.status.title : "Status" } };
 }
 
-const OVERALL: Record<OverallState, { text: string; box: string }> = {
-  operational: { text: "All systems operational", box: "bg-green-50 border-green-200 text-green-900" },
-  partial_outage: { text: "Some systems are down", box: "bg-amber-50 border-amber-200 text-amber-900" },
-  outage: { text: "Systems are down", box: "bg-red-50 border-red-200 text-red-900" },
-  unknown: { text: "No recent data", box: "bg-gray-50 border-gray-200 text-gray-700" },
+const OVERALL: Record<OverallState, { text: string; icon: LucideIcon; color: string }> = {
+  operational: { text: "Everything is working", icon: CircleCheck, color: "text-ok" },
+  partial_outage: { text: "Some things are down", icon: TriangleAlert, color: "text-slow" },
+  outage: { text: "Everything is down", icon: CircleX, color: "text-down" },
+  unknown: { text: "No recent data", icon: CircleDashed, color: "text-muted-foreground" },
 };
-const STATE: Record<MonitorState, { text: string; dot: string }> = {
-  operational: { text: "Operational", dot: "bg-green-500" },
-  outage: { text: "Down", dot: "bg-red-500" },
-  unknown: { text: "No recent data", dot: "bg-gray-400" },
+const STATE: Record<MonitorState, { status: Status; label: string }> = {
+  operational: { status: "ok", label: "Working" },
+  outage: { status: "down", label: "Down" },
+  unknown: { status: "unknown", label: "No recent data" },
 };
 
-function barColor(pct: number | null) {
-  if (pct === null) return "bg-gray-200";
-  if (pct >= 99.9) return "bg-green-500";
-  if (pct >= 99) return "bg-green-400";
-  if (pct >= 95) return "bg-amber-400";
-  return "bg-red-500";
+function Page({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="still min-h-svh bg-fixed">
+      <main className="mx-auto grid max-w-3xl gap-6 px-5 py-12 sm:py-16">{children}</main>
+    </div>
+  );
 }
-
-const when = (iso: string) => new Date(iso).toUTCString().replace(" GMT", " UTC");
 
 export default async function StatusPage({ params }: { params: Promise<{ slug: string }> }) {
   const result = await load((await params).slug);
   if ("missing" in result) notFound();
   if ("unavailable" in result) {
     return (
-      <main className="max-w-3xl mx-auto px-6 py-16 text-center text-gray-600">
-        <p>The status could not be loaded right now. Please try again in a minute.</p>
-      </main>
+      <Page>
+        <h1 className="text-3xl font-semibold tracking-tight">The status could not be loaded</h1>
+        <p>Please try again in a minute.</p>
+      </Page>
     );
   }
   const { status } = result;
-  const overall = OVERALL[status.overall];
+  const { text, icon: Icon, color } = OVERALL[status.overall];
 
   return (
-    <main className="max-w-3xl mx-auto px-6 py-12 space-y-8">
-      <h1 className="text-3xl font-semibold text-gray-900">{status.title}</h1>
+    <Page>
+      <h1 className="text-3xl font-semibold tracking-tight break-words sm:text-4xl">{status.title}</h1>
 
-      <div role="status" className={`border rounded-lg px-5 py-4 font-medium ${overall.box}`}>
-        {overall.text}
+      <div className="glass flex items-center gap-4 rounded-xl p-5 sm:p-6">
+        <Icon className={cn("size-9 shrink-0", color)} aria-hidden />
+        <div>
+          <p className="text-xl font-semibold">{text}</p>
+          <p className="text-sm text-muted-foreground">
+            Updated <LocalTime at={status.generatedAt} />
+          </p>
+        </div>
       </div>
 
-      <section className="space-y-4">
-        {status.monitors.map((monitor, index) => (
-          <div key={index} className="bg-white border border-gray-200 rounded-lg p-5">
-            <div className="flex items-center justify-between gap-4">
-              <h2 className="font-medium text-gray-900">{monitor.name}</h2>
-              <span className="inline-flex items-center gap-2 text-sm text-gray-700">
-                <span className={`w-2.5 h-2.5 rounded-full ${STATE[monitor.state].dot}`} aria-hidden />
-                {STATE[monitor.state].text}
-              </span>
-            </div>
-            <div
-              className="flex gap-px mt-4 h-8"
-              role="img"
-              aria-label={`Uptime for the last ${monitor.days.length} days, one bar per day`}
-            >
-              {monitor.days.map((day) => (
-                <div
-                  key={day.date}
-                  className={`flex-1 rounded-sm ${barColor(day.uptimePct)}`}
-                  title={`${day.date}: ${day.uptimePct === null ? "no data" : `${day.uptimePct}% up`}`}
-                />
-              ))}
-            </div>
-            <div className="flex justify-between text-xs text-gray-500 mt-2">
-              <span>{monitor.days.length} days ago</span>
-              <span>{monitor.uptimePct === null ? "No data yet" : `${monitor.uptimePct}% uptime`}</span>
-              <span>Today</span>
-            </div>
-          </div>
-        ))}
-      </section>
-
-      <section>
-        <h2 className="text-lg font-semibold text-gray-900 mb-3">Recent incidents</h2>
-        {status.incidents.length === 0 ? (
-          <p className="text-sm text-gray-600">No incidents in the last 90 days.</p>
-        ) : (
-          <ul className="space-y-3">
-            {status.incidents.map((incident, index) => (
-              <li key={index} className="bg-white border border-gray-200 rounded-lg px-5 py-3 text-sm">
-                <div className="flex items-center justify-between gap-4">
-                  <span className="font-medium text-gray-900">{incident.monitor}</span>
-                  <span className={incident.status === "open" ? "text-red-700" : "text-green-700"}>
-                    {incident.status === "open" ? "Ongoing" : "Resolved"}
-                  </span>
-                </div>
-                <p className="text-gray-600 mt-1">
-                  Started {when(incident.startedAt)}
-                  {incident.resolvedAt ? `, resolved ${when(incident.resolvedAt)}` : ""}
+      <Card className="gap-0 overflow-hidden py-0">
+        <ul className="divide-y">
+          {status.monitors.map((monitor, i) => (
+            <li key={i} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4">
+              <div className="min-w-0 flex-1 basis-48">
+                <h2 className="font-sans font-semibold break-words">{monitor.name}</h2>
+                <p className="text-sm text-muted-foreground">
+                  {monitor.uptimePct === null ? "No uptime yet" : `${monitor.uptimePct}% uptime over ${monitor.days.length} days`}
                 </p>
-              </li>
-            ))}
-          </ul>
+              </div>
+              <StatusBadge {...STATE[monitor.state]} />
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <section className="mt-4 grid gap-3">
+        <h2 className="text-xl font-semibold">Recent incidents</h2>
+        {status.incidents.length === 0 ? (
+          <p className="text-muted-foreground">None in the last 90 days.</p>
+        ) : (
+          <Card className="gap-0 overflow-hidden py-0">
+            <ul className="divide-y">
+              {status.incidents.map((incident, i) => (
+                <li key={i} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4">
+                  <div className="min-w-0 flex-1 basis-48">
+                    <p className="font-semibold break-words">
+                      {incident.monitor} {incident.status === "open" ? "is down" : "was down"}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {incident.resolvedAt ? (
+                        <>
+                          <LocalTime at={incident.startedAt} /> to <LocalTime at={incident.resolvedAt} />
+                        </>
+                      ) : (
+                        <>
+                          Since <LocalTime at={incident.startedAt} />
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <StatusBadge status={incident.status === "open" ? "down" : "ok"} label={incident.status === "open" ? "Open" : "Resolved"} />
+                </li>
+              ))}
+            </ul>
+          </Card>
         )}
       </section>
 
-      <p className="text-xs text-gray-400">Updated {when(status.generatedAt)}. Powered by API Sentinel.</p>
-    </main>
+      <p className="text-sm text-muted-foreground">
+        Watched by{" "}
+        <Link href="/" className="rounded-sm text-link underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring">
+          API Sentinel
+        </Link>
+      </p>
+    </Page>
   );
 }

@@ -46,3 +46,8 @@ export function errorMessage(error: unknown, fallback = "Something went wrong"):
   }
   return fallback;
 }
+
+/** The HTTP status of a failed request, when there was an answer. */
+export function errorStatus(error: unknown): number | undefined {
+  return axios.isAxiosError(error) ? error.response?.status : undefined;
+}

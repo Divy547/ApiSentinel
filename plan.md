@@ -4,7 +4,7 @@ Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month
 
 **The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
 
-Status: Phase 0 complete (2026-12-18). Phases 1-9 are built and tested locally (Phase 10 was dropped on 2026-12-19; Phase 11 is next); the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
+Status: Phase 0 complete (2026-12-18). Phases 1-9 are built and tested locally (Phase 10 was dropped on 2026-12-19; round 1 of Phase 11, the redesign, is built on `phase-11-redesign` and launch work has not started); the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
 
 ## Ground rules
 
@@ -185,25 +185,24 @@ Not built: it adds a third-party dependency and a prompt-injection surface witho
 
 ## Phase 11: Frontend redesign and launch (last)
 
-Direction: a dark, compact monitoring console with problems first.
+Direction: petrol and apricot, light and dark, glass panels, problems first. Built on the branch `phase-11-redesign` (2026-12-19), not merged or deployed yet.
 
-**Design**
-- [ ] Define colours, type, spacing and status styles as design tokens
-- [ ] Mock up the dashboard and monitor detail page, and agree on them before building the rest
+**Round 1: redesign and account improvements (built)**
+- [x] Colours, type and status styles as design tokens (`frontend/app/globals.css`), a light and a dark theme with a switch
+- [x] Mock-ups of the main pages and emails, agreed with the owner before building
+- [x] Base components on shadcn, with animated icons; the app's own dialogs and toasts instead of the browser's
+- [x] App shell with a sidebar that becomes a drawer on phones
+- [x] Dashboard with what needs attention beside the chart, then the API list (no uptime bars anywhere, on the owner's decision)
+- [x] Monitor detail, incidents, logs, alert settings, maintenance, API keys, status page and settings
+- [x] Login, sign-up, password, verification and public status pages
+- [x] Landing page that promises only what the product does, with a moving liquid background
+- [x] Full name and time zone on accounts, initials as the avatar, show/hide on passwords, a notice until the email is confirmed, one letter layout for every email
+- [x] `any` replaced with shared types; lint has no errors or warnings and `no-explicit-any` is an error again
+- [x] Loading, empty and error states on every screen
+- [x] Accessibility checked with axe on every page in both themes, plus keyboard and reduced-motion support
+- [x] Playwright tests for the main flow: sign up, add monitor, outage, alert, recovery (`frontend/e2e`, also in CI)
 
-**Build**
-- [ ] Base components: buttons, inputs, dialogs, tables, badges, toasts
-- [ ] App shell with a sidebar, including a mobile layout
-- [ ] Dashboard: open incidents first, then a dense monitor list with an uptime bar per API
-- [ ] Monitor detail, incidents, logs, alert settings, API keys and account pages
-- [ ] Login, sign-up and public status pages
-- [ ] Landing page that promises only what the product does
-- [ ] Replace `any` with shared types; lint passes with no errors
-- [ ] Loading, empty and error states on every screen
-- [ ] Keyboard access, contrast and reduced-motion checks
-
-**Launch**
-- [ ] Playwright tests for the main flow: sign up, add monitor, outage, alert, recovery
+**Launch (a later round, not started)**
 - [ ] Read-only demo account with sample data
 - [ ] Structured logs and error tracking for API Sentinel itself
 - [ ] Decide whether Render has been steady enough or to move to Northflank (card needed)

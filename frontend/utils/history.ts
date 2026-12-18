@@ -1,4 +1,4 @@
-import type { HistoryPoint } from "@/services/stats";
+import type { HistoryPoint, StatsRange } from "@/services/stats";
 
 export const RANGE_LABEL = { "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days" } as const;
 
@@ -8,7 +8,7 @@ const DAY_MS = 24 * HOUR_MS;
 /**
  * One slot per hour (or day) from `from` to `to`, with the matching point where there is one.
  * A slot with no point is a time with no checks (paused, or before the monitor existed), which
- * is not the same as 0% uptime, so the uptime strip must be able to show it differently.
+ * is not the same as 0% uptime, so the chart shows a gap there.
  */
 export function fillSlots(
   points: HistoryPoint[],
@@ -27,28 +27,20 @@ export function fillSlots(
   return slots;
 }
 
-/** Colour classes for one slot of the uptime strip. */
-export function uptimeColor(pct: number | null): string {
-  if (pct === null) return "bg-gray-200";
-  if (pct >= 99.9) return "bg-green-500";
-  if (pct >= 99) return "bg-green-300";
-  if (pct >= 95) return "bg-amber-400";
-  return "bg-red-500";
-}
-
 /** "99.95%", or a dash when there were no checks. */
 export function formatUptime(pct: number | null): string {
   return pct === null ? "—" : `${pct}%`;
 }
 
 export function formatMs(ms: number | null): string {
-  return ms === null ? "—" : `${ms} ms`;
+  return ms === null ? "—" : `${ms.toLocaleString("en-US")} ms`;
 }
 
-/** The label of a point on the time axis. */
-export function formatSlot(at: string, resolution: "hour" | "day", range: "24h" | "7d" | "30d"): string {
+/** The label of a point on the time axis. Days are UTC days, so they are named in UTC. */
+export function formatSlot(at: string, resolution: "hour" | "day", range: StatsRange, timeZone?: string): string {
   const d = new Date(at);
-  if (resolution === "day") return d.toLocaleDateString([], { month: "short", day: "numeric" });
-  if (range === "24h") return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  if (resolution === "day") return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
+  if (range === "24h") return time;
+  return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone })}, ${time}`;
 }

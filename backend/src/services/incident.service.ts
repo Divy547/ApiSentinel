@@ -104,6 +104,7 @@ async function openIncident(config: IncidentConfig): Promise<IncidentChange> {
     .lean();
   if (!first) return { action: 'none' };
 
+  const threshold = config.failuresToOpen || DEFAULT_FAILURES_TO_OPEN;
   const now = new Date();
   const cause = describeFailure(first);
   try {
@@ -119,7 +120,7 @@ async function openIncident(config: IncidentConfig): Promise<IncidentChange> {
         {
           type: 'opened',
           at: now,
-          message: `${config.failuresToOpen || DEFAULT_FAILURES_TO_OPEN} checks in a row failed`,
+          message: threshold === 1 ? 'The check failed, and one failure is enough for this API' : `${threshold} checks in a row failed`,
         },
       ],
     });

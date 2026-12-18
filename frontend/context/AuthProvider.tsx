@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { setCsrfToken, setUnauthorizedHandler } from "@/services/apiClient";
 import * as authApi from "@/services/auth";
-import type { AuthUser } from "@/services/auth";
+import type { AuthUser, SignupDetails } from "@/services/auth";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
@@ -11,7 +11,9 @@ type AuthContextValue = {
   status: AuthStatus;
   user: AuthUser | null;
   login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string) => Promise<void>;
+  signup: (details: SignupDetails) => Promise<void>;
+  /** Saves the name or time zone. Throws when the server refuses. */
+  updateProfile: (changes: { name?: string; timeZone?: string }) => Promise<void>;
   logout: () => Promise<void>;
   /** Reads the account again, for example after its email was verified in this browser. */
   refresh: () => Promise<void>;
@@ -53,19 +55,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, [clear]);
 
+  const refresh = useCallback(async () => {
+    try {
+      accept(await authApi.fetchMe());
+    } catch {
+      /* stay as we are: a data request will notice if the session is gone */
+    }
+  }, [accept]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
       user,
       login: async (email, password) => accept(await authApi.login(email, password)),
-      signup: async (email, password) => accept(await authApi.signup(email, password)),
-      refresh: async () => {
-        try {
-          accept(await authApi.fetchMe());
-        } catch {
-          /* a 401 here is handled like any other: the session is gone */
-        }
-      },
+      signup: async (details) => accept(await authApi.signup(details)),
+      updateProfile: async (changes) => setUser(await authApi.updateProfile(changes)),
+      refresh,
       logout: async () => {
         try {
           await authApi.logout();
@@ -74,7 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       },
     }),
-    [status, user, accept, clear]
+    [status, user, accept, clear, refresh]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
