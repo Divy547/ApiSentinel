@@ -1,4 +1,5 @@
 import { apiClient } from "./apiClient";
+import type { RulesPayload } from "@/utils/rulesForm";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 
@@ -15,6 +16,8 @@ export interface ApiConfigPayload {
     body?: any;
     /** Minutes between checks: 1, 5, 15 or 30. */
     intervalMin?: number;
+    /** Response checks. `{}` clears them. */
+    rules?: RulesPayload;
 }
 
 export const INTERVAL_OPTIONS = [1, 5, 15, 30] as const;
@@ -43,4 +46,38 @@ export async function pauseApiConfig(id: string) {
 
 export async function resumeApiConfig(id: string) {
     return (await apiClient.post(`/api/configs/${id}/resume`)).data;
+}
+
+export interface TestFailure {
+    rule: string;
+    expected: string;
+    actual: string;
+    message: string;
+}
+
+export interface TestResult {
+    success: boolean;
+    statusCode: number | null;
+    responseTime: number;
+    data: unknown;
+    bodyTruncated: boolean;
+    error: null | { type: string; message: string };
+    isUp: boolean;
+    failures: TestFailure[];
+}
+
+export interface TestRequest {
+    method: HttpMethod;
+    url: string;
+    headers: KVObj;
+    queryParams: KVObj;
+    body?: any;
+    rules?: RulesPayload;
+    /** For a saved monitor: lets "********" headers stand for their saved values. */
+    configId?: string;
+}
+
+/** Runs the request once, without saving anything, and reports what a monitor would conclude. */
+export async function testApi(request: TestRequest): Promise<TestResult> {
+    return (await apiClient.post("/api/test", request)).data;
 }

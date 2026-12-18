@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 import { X, Plus, Trash2 } from "lucide-react";
-import { createApiConfig, INTERVAL_OPTIONS, updateApiConfig } from "@/services/apiConfig";
+import { createApiConfig, INTERVAL_OPTIONS, testApi, updateApiConfig } from "@/services/apiConfig";
+import type { TestRequest, TestResult } from "@/services/apiConfig";
+import { errorMessage } from "@/services/apiClient";
+import { formToRules, rulesToForm } from "@/utils/rulesForm";
+import ResponseRulesEditor from "@/components/ui/ResponseRulesEditor";
+import TestResultPanel from "@/components/ui/TestResultPanel";
 
 type Props = {
     api?: any | null;
@@ -34,6 +39,9 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
         api?.body != null ? JSON.stringify(api.body, null, 2) : ""
     );
 
+    const [rulesForm, setRulesForm] = useState(rulesToForm(api?.rules));
+    const [testing, setTesting] = useState(false);
+    const [testResult, setTestResult] = useState<TestResult | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -62,11 +70,9 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
             return acc;
         }, {} as Record<string, string>);
 
-    async function handleSave() {
-        setError(null);
-
-        if (!name.trim()) return setError("API Name is required.");
-        if (!url.trim()) return setError("URL is required.");
+    // Reads the form into a request. Returns a message instead when something is wrong.
+    function buildRequest(): { error: string } | { request: Omit<TestRequest, "configId"> } {
+        if (!url.trim()) return { error: "URL is required." };
 
         // ✅ Parse JSON body safely
         let parsedBody: any = null; // null, unlike undefined, clears a saved body
@@ -74,19 +80,50 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
             try {
                 parsedBody = JSON.parse(body);
             } catch {
-                return setError("Request Body must be valid JSON.");
+                return { error: "Request Body must be valid JSON." };
             }
         }
 
-        const payload = {
-            name: name.trim(),
-            method, // GET/POST/PUT/DELETE
-            url: url.trim(),
-            headers: toObject(headers),
-            queryParams: toObject(queryParams),
-            body: parsedBody,
-            intervalMin,
+        const rules = formToRules(rulesForm);
+        if (!rules.ok) return { error: rules.error };
+
+        return {
+            request: {
+                method, // GET/POST/PUT/DELETE
+                url: url.trim(),
+                // Saved secrets come back as ********. Sending that back keeps the saved value.
+                headers: toObject(headers),
+                queryParams: toObject(queryParams),
+                body: parsedBody,
+                rules: rules.rules, // {} clears the rules
+            },
         };
+    }
+
+    async function handleTest() {
+        setError(null);
+        setTestResult(null);
+        const built = buildRequest();
+        if (!("request" in built)) return setError(built.error);
+
+        setTesting(true);
+        try {
+            setTestResult(await testApi({ ...built.request, configId: isEdit ? api._id : undefined }));
+        } catch (e) {
+            setError(errorMessage(e, "The test request failed."));
+        } finally {
+            setTesting(false);
+        }
+    }
+
+    async function handleSave() {
+        setError(null);
+
+        if (!name.trim()) return setError("API Name is required.");
+        const built = buildRequest();
+        if (!("request" in built)) return setError(built.error);
+
+        const payload = { ...built.request, name: name.trim(), intervalMin };
 
         setLoading(true);
         try {
@@ -277,6 +314,9 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
                         </div>
                     </div>
 
+                    {/* Response checks */}
+                    <ResponseRulesEditor value={rulesForm} onChange={setRulesForm} />
+
                     {/* Body */}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -290,6 +330,8 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
                             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors font-mono text-sm"
                         />
                     </div>
+
+                    {testResult && <TestResultPanel result={testResult} />}
                 </div>
 
                 {/* Footer */}
@@ -300,6 +342,13 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
                         disabled={loading}
                     >
                         Cancel
+                    </button>
+                    <button
+                        onClick={handleTest}
+                        className="mr-auto px-4 py-2 text-sm font-medium text-indigo-700 bg-white border border-indigo-200 rounded-lg hover:bg-indigo-50 transition-colors disabled:opacity-60"
+                        disabled={loading || testing}
+                    >
+                        {testing ? "Testing..." : "Test now"}
                     </button>
                     <button
                         onClick={handleSave}

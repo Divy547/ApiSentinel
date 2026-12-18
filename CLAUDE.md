@@ -27,14 +27,14 @@ Run inside the relevant app folder.
 - Backend tests: Vitest + Supertest in `backend/tests/`, run against an in-memory MongoDB (`mongodb-memory-server`, started once in `tests/helpers/globalSetup.ts`, one database per test file). The first run downloads a `mongod` binary into `backend/node_modules/.cache`. No frontend tests yet.
 - Queue tests need a real Redis: `TEST_REDIS_URL`, default `redis://127.0.0.1:6380` (locally: `docker run -d --name apisentinel-test-redis -p 127.0.0.1:6380:6379 redis:7-alpine`; CI uses a service container). Each test file uses its own key prefix.
 - The old manual script `backend/testMonitor.ts` was removed in Phase 2: it called unauthenticated endpoints and waited on the cron job.
-- Baseline on 2026-12-18 after Phase 0: backend typecheck passes and 96 tests pass; frontend type-check and build pass; frontend lint has 0 errors and 27 warnings. `@typescript-eslint/no-explicit-any` is set to `warn` in `frontend/eslint.config.mjs` only so CI can pass; Phase 11 turns it back into an error.
+- Baseline on 2026-12-18 after Phase 3: backend typecheck passes and 323 tests pass (they need a Redis, see below); frontend type-check and build pass; frontend lint has 0 errors and 28 warnings. `@typescript-eslint/no-explicit-any` is set to `warn` in `frontend/eslint.config.mjs` only so CI can pass; Phase 11 turns it back into an error.
 - Package manager is Bun for both apps (`bun.lock`); `backend/package-lock.json` was removed.
 
 ## Environment variables
 
 Env files are gitignored; each app has a `.env.example`. Never commit real values. `MONGO_URI` in the local `backend/.env` is a remote Atlas database, so run tests against a throwaway MongoDB.
 
-- `backend/.env` (validated at startup by `src/config/env.ts`, which lists every problem and exits): `REDIS_URL` (required), `RUN_API` / `RUN_WORKER` (both default true; not both false), `WORKER_CONCURRENCY` (5), `QUEUE_PREFIX` (`apisentinel`), `PORT` (3001 locally, code default 3000), `MONGO_URI` (required, must be `mongodb://` or `mongodb+srv://`), `CLIENT_ORIGIN` (comma-separated CORS origins; defaults to `http://localhost:3000`; trailing slashes are stripped), `ALLOW_PRIVATE_TARGETS` (`true` permits localhost/private targets, development only)
+- `backend/.env` (validated at startup by `src/config/env.ts`, which lists every problem and exits): `REDIS_URL` (required), `ENCRYPTION_KEY` (required; 32 bytes, base64 or hex; `openssl rand -base64 32`), `RUN_API` / `RUN_WORKER` (both default true; not both false), `WORKER_CONCURRENCY` (5), `QUEUE_PREFIX` (`apisentinel`), `PORT` (3001 locally, code default 3000), `MONGO_URI` (required, must be `mongodb://` or `mongodb+srv://`), `CLIENT_ORIGIN` (comma-separated CORS origins; defaults to `http://localhost:3000`; trailing slashes are stripped), `ALLOW_PRIVATE_TARGETS` (`true` permits localhost/private targets, development only)
 - `TRUST_PROXY` (reverse proxies in front of the API; 2 in production), `MAX_MONITORS_PER_USER` (default 10)
 - `frontend/.env.local`: `BACKEND_URL` (server-side only: where Next forwards `/api/*`; locally `http://localhost:3001`)
 
@@ -53,20 +53,26 @@ Checks (Phase 2): BullMQ queue `monitor-checks`, one repeating job scheduler per
 | `POST /api/configs/:id/pause`, `/resume` | Stop / restart checks; edits cannot change `paused` |
 | `GET /api/monitor/logs?apiConfigId=&limit=50` | Logs, newest first; `apiConfigId` required |
 | `GET, PUT /api/settings` | The account's settings document, created on first read |
-| `POST /api/test` | Ad hoc request; login required, validated, 30 requests/min per account |
+| `POST /api/test` | "Test now": runs a request once and returns the result plus `isUp` and `failures` for the `rules` sent; login required, 30 requests/min per account. `configId` + `********` header values use a saved monitor's secrets |
 | `GET /health` | Liveness probe: `{ status, db, uptimeSec }`, always 200 while the process is up |
 
-The frontend does not use `/api/test` yet. Errors are handled by `middlewares/errorHandler.ts` and returned as `{ message }`; `/api/test` returns `{ success: false, error }`.
+The frontend uses `/api/test` for the Test now button. Errors are handled by `middlewares/errorHandler.ts` and returned as `{ message }`; `/api/test` returns `{ success: false, error }`.
 
 Auth (Phase 1): every route except `/health` and signup/login needs the `sid` cookie (`middlewares/auth.ts`, `requireAuth`) and, on POST/PUT/DELETE, an `X-CSRF-Token` header equal to the session's token. `originCheck` also rejects browser requests from origins not in `CLIENT_ORIGIN`. Controllers read the account from `req.auth.userId` and put it in every query; another account's document answers 404. Clients can only set whitelisted fields, never `userId`. Passwords are Argon2id (`@node-rs/argon2`); the session cookie holds a random token and the database holds only its SHA-256. Sessions last 30 days and renew when half is left. Limits: 10 sign-ups/hour/IP, 30 logins per 15 min per IP, 10 per 15 min per email. `backend/scripts/assignOwner.ts` (`bun run migrate:assign-owner`) gives pre-account data to one account; see `docs/deployment.md`.
+
+Response checks (Phase 3, `services/checkRules.ts`, validated by `validation/rules.ts`): a monitor's `rules` = `expectedStatus` (replaces the default 200-499 rule), `maxResponseTimeMs`, `bodyContains`, up to 5 `json` rules (`exists` / `equals`, simple paths like `a.b[0]`, strict JSON equality). Every failed rule is recorded in the log's `failures` as `{ rule, expected, actual, message }` (values cut to 200 chars) and the first message goes into `error`; bodies are never stored. A check with no answer at all is down with the network error and no rule evaluation. Rules needing the body fail, not skip, when the body is not JSON or was cut off. `rules: {}` clears them on update.
+
+Secrets (Phase 3, `services/secrets.service.ts`, `services/configSecrets.ts`): header values are stored as `enc:v1:<iv>.<tag>.<ciphertext>` (AES-256-GCM, key from `ENCRYPTION_KEY`, authenticated with the monitor id so a copied value does not decrypt elsewhere). Header names stay plain. Every endpoint returns configs through `serializeConfig`, which replaces each value with `********`; sending `********` back for a name keeps the saved value, a new value replaces it, an absent name deletes it. Checks and Test now decrypt on use (`decryptHeaders`). Legacy plaintext values still work and are encrypted on the next edit or by `bun run migrate:encrypt-headers`. Query params and body are not encrypted.
+
+Executor (`services/apiExecuter.ts`): streams the body and reads at most 256 KB (`MAX_BODY_BYTES`), returning `data` (parsed JSON or text), `rawBody` and `bodyTruncated`. Connections use agents with a guarded DNS lookup (`createGuardedLookup` in `utils/urlGuards.ts`) that rejects private addresses at connect time, so the connection goes to the address that was checked (DNS rebinding closed). `assertSafeUrl` still runs first for literal IPs and clear errors.
 
 Models:
 
 - `User`: email (unique, lowercase), passwordHash
 - `Session`: tokenHash, userId, csrfToken, expiresAt (TTL index)
 
-- `ApiConfig`: userId (owner), name, method (GET/POST/PUT/DELETE), url, headers and queryParams (Map of strings), body (Mixed), `timeOutMs` (10000), `intervalMin` (1/5/15/30, default 5), `paused`, timestamps
-- `ApiMonitorLog`: apiConfigId, isUp, statusCode, responseTime (required), error, checkedAt, slot (scheduled time; unique with apiConfigId)
+- `ApiConfig`: userId (owner), name, method (GET/POST/PUT/DELETE), url, headers (Map; values encrypted) and queryParams (Map of strings), `rules`, body (Mixed), `timeOutMs` (10000), `intervalMin` (1/5/15/30, default 5), `paused`, timestamps
+- `ApiMonitorLog`: apiConfigId, isUp, statusCode, responseTime (required), error, `failures` (failed rules), checkedAt, slot (scheduled time; unique with apiConfigId)
 - `Settings`: userId (unique), `slowThresholdMs` (2000), `uiRefreshSec` (30)
 
 Services:
@@ -81,7 +87,7 @@ Services:
 | `/` | `app/page.tsx`, landing page |
 | `/login`, `/signup` | `components/ui/AuthForm.tsx` |
 | `/dashboard` | `app/dashboard/page.tsx`: summary, alerts, up to 6 API cards, charts; auto-refreshes every `uiRefreshSec` |
-| `/dashboard/api-management` | `components/ui/APIManagement.tsx` with `AddEditAPIModal.tsx` |
+| `/dashboard/api-management` | `components/ui/APIManagement.tsx` with `AddEditAPIModal.tsx` (interval, headers, `ResponseRulesEditor`, Test now via `TestResultPanel`; `utils/rulesForm.ts` converts form text to the rules payload) |
 | `/dashboard/logs` | `components/ui/APILogs.tsx`: one API at a time, last 200 logs, client-side filters and pagination |
 | `/dashboard/settings` | `components/ui/Settings.tsx` |
 
@@ -105,12 +111,11 @@ Services:
 
 ## Known issues
 
-- Stored request headers (possibly tokens) are returned by the config endpoints and stored unencrypted until Phase 3.
+- Header values are encrypted, but query params and request bodies (which can also hold tokens) are stored and returned in plaintext. Losing `ENCRYPTION_KEY` makes saved headers unreadable (checks then fail as down with a clear error).
+- Header values saved before Phase 3 in Atlas are plaintext until `bun run migrate:encrypt-headers` is run (not yet run).
 - No email verification or password reset until Phase 5. Sign-up reveals whether an email is registered (409).
-- The URL guard resolves DNS separately from the request, so DNS rebinding can still bypass it.
 - `ApiMonitorLog` has no expiry and grows by 1,440 documents per API per day. A TTL index would delete old data, so it needs the owner's approval.
 - Logs of configs deleted before the 2026-12-18 fixes are still in the database.
 - The landing page promises "instant alerts", but alerts appear only on the dashboard; nothing is sent.
 - Dashboard "Uptime" is the share of APIs up right now, not uptime over time. "Average Response Time" plots the latest value of each API, not a time series.
-- There is no UI for testing an API on demand, though the backend supports it.
 - No frontend tests. CI runs on every push and passed on 2026-12-18.

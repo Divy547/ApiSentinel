@@ -4,7 +4,7 @@ Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month
 
 **The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
 
-Status: Phase 0 complete (2026-12-18). Phase 1 code is done and Phase 2 is built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
+Status: Phase 0 complete (2026-12-18). Phases 1-3 are built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
 
 ## Ground rules
 
@@ -91,14 +91,14 @@ Email verification and password reset need email, so they are in Phase 5.
 
 ## Phase 3: Response checks and secrets
 
-- [ ] Rules per monitor: expected status, maximum response time, body contains text, JSON path exists or equals a value
-- [ ] Save which rule failed, with expected and actual values
-- [ ] Cap the response size that is read; never store full response bodies
-- [ ] "Test now" button that runs the request and shows the result before saving
-- [ ] Encrypt saved header values with AES-256-GCM, using a key from the environment
-- [ ] Never return secret values from the API; show them masked, and allow replacing them
-- [ ] Encrypt the header values already stored (backup and approval first)
-- [ ] Close the DNS rebinding gap by connecting to the exact address that was checked
+- [x] Rules per monitor: expected status, maximum response time, body contains text, JSON path exists or equals a value
+- [x] Save which rule failed, with expected and actual values
+- [x] Cap the response size that is read; never store full response bodies
+- [x] "Test now" button that runs the request and shows the result before saving
+- [x] Encrypt saved header values with AES-256-GCM, using a key from the environment
+- [x] Never return secret values from the API; show them masked, and allow replacing them
+- [ ] Encrypt the header values already stored (backup and approval first). The script is written and tested (`bun run migrate:encrypt-headers`, dry run by default, see `docs/deployment.md`); it has not been run against Atlas
+- [x] Close the DNS rebinding gap by connecting to the exact address that was checked
 
 **Done when:** a 200 response with the wrong body counts as a failure, and no API response contains a saved secret.
 
