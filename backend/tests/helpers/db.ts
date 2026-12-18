@@ -5,6 +5,8 @@ import { inject } from 'vitest';
 export async function connectTestDb(name: string) {
   const base = inject('mongoUri').replace(/\/$/, '');
   await mongoose.connect(`${base}/${name}`);
+  // Unique indexes are built in the background; tests that rely on them must wait for that.
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 }
 
 export async function clearTestDb() {

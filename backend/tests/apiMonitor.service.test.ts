@@ -6,7 +6,7 @@ vi.mock('../src/services/apiExecuter.js', () => ({ executeApiTest }));
 
 import { ApiConfigModel } from '../src/models/apiConfig.models.js';
 import { ApiMonitorLogModel } from '../src/models/apiMonitorLog.model.js';
-import { isUpStatus, runMonitoringCycle } from '../src/services/apiMonitor.service.js';
+import { checkMonitor, isUpStatus } from '../src/services/apiMonitor.service.js';
 import { clearTestDb, connectTestDb, disconnectTestDb } from './helpers/db.js';
 
 const response = (statusCode: number | null, extra: object = {}) => ({
@@ -23,6 +23,7 @@ beforeAll(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   await connectTestDb('monitor');
+  await ApiMonitorLogModel.init(); // the unique slot index must exist before the tests rely on it
 });
 afterAll(disconnectTestDb);
 beforeEach(async () => {
@@ -42,89 +43,84 @@ describe('isUpStatus', () => {
   });
 });
 
-describe('runMonitoringCycle', () => {
-  const makeConfig = (name: string) =>
-    ApiConfigModel.create({ userId: new Types.ObjectId(), name, method: 'GET', url: 'https://example.com', headers: { A: 'b' }, queryParams: { q: '1' } });
+describe('checkMonitor', () => {
+  const makeConfig = (name = 'x', extra: object = {}) =>
+    ApiConfigModel.create({ userId: new Types.ObjectId(), name, method: 'GET', url: 'https://example.com', headers: { A: 'b' }, queryParams: { q: '1' }, ...extra });
 
-  it('stores one log per config, with the executor timing and the rule 200-499 = up', async () => {
-    const configs = [await makeConfig('ok'), await makeConfig('notFound'), await makeConfig('broken')];
-    executeApiTest
-      .mockResolvedValueOnce(response(200))
-      .mockResolvedValueOnce(response(404))
-      .mockResolvedValueOnce(response(503));
+  it.each([
+    [200, true],
+    [404, true],
+    [503, false],
+  ])('stores a log for a %i answer with isUp=%s and the executor timing', async (code, isUp) => {
+    const config = await makeConfig();
+    executeApiTest.mockResolvedValue(response(code));
 
-    await runMonitoringCycle();
+    const outcome = await checkMonitor(String(config._id));
 
-    const logs = await ApiMonitorLogModel.find().sort({ statusCode: 1 });
-    expect(logs).toHaveLength(3);
-    const byStatus = Object.fromEntries(logs.map((l) => [l.statusCode, l]));
-    expect(byStatus[200]).toMatchObject({ isUp: true, responseTime: 42 });
-    expect(byStatus[404]).toMatchObject({ isUp: true });
-    expect(byStatus[503]).toMatchObject({ isUp: false });
-    expect(new Set(logs.map((l) => String(l.apiConfigId)))).toEqual(
-      new Set(configs.map((c) => String(c._id)))
-    );
-    expect(logs.every((l) => l.checkedAt instanceof Date)).toBe(true);
+    expect(outcome).toMatchObject({ status: 'recorded', isUp, statusCode: code });
+    const log = await ApiMonitorLogModel.findOne({ apiConfigId: config._id });
+    expect(log).toMatchObject({ isUp, statusCode: code, responseTime: 42 });
+    expect(log!.checkedAt).toBeInstanceOf(Date);
   });
 
   it('passes headers, query params and timeout from the config to the executor', async () => {
-    await makeConfig('x');
+    const config = await makeConfig();
     executeApiTest.mockResolvedValue(response(200));
-    await runMonitoringCycle();
+    await checkMonitor(String(config._id));
     expect(executeApiTest).toHaveBeenCalledWith(
       expect.objectContaining({ method: 'GET', url: 'https://example.com', headers: { A: 'b' }, queryParams: { q: '1' }, timeOutMs: 10000 })
     );
   });
 
   it('logs a failed request as down with the error message and no status code', async () => {
-    const config = await makeConfig('down');
+    const config = await makeConfig();
     executeApiTest.mockResolvedValue(
       response(null, { responseTime: 10_000, error: { type: 'TIMEOUT', message: 'Request timed out' } })
     );
 
-    await runMonitoringCycle();
+    await checkMonitor(String(config._id));
 
     const log = await ApiMonitorLogModel.findOne({ apiConfigId: config._id });
     expect(log).toMatchObject({ isUp: false, responseTime: 10_000, error: 'Request timed out' });
     expect(log!.statusCode).toBeFalsy();
   });
 
-  it('records a down log when the executor itself throws, and still checks the other configs', async () => {
-    await makeConfig('bad');
-    await makeConfig('good');
-    executeApiTest.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(response(200));
-
-    await runMonitoringCycle();
-
-    const logs = await ApiMonitorLogModel.find();
-    expect(logs).toHaveLength(2);
-    expect(logs.find((l) => !l.isUp)).toMatchObject({ error: 'boom' });
-    expect(logs.find((l) => l.isUp)).toBeTruthy();
+  it('records a down log when the executor itself throws', async () => {
+    const config = await makeConfig();
+    executeApiTest.mockRejectedValue(new Error('boom'));
+    expect(await checkMonitor(String(config._id))).toMatchObject({ status: 'recorded', isUp: false });
+    expect(await ApiMonitorLogModel.findOne()).toMatchObject({ isUp: false, error: 'boom' });
   });
 
-  it('does nothing when there are no configs', async () => {
-    await runMonitoringCycle();
+  it('skips a monitor that was deleted or is paused, without making a request', async () => {
+    const paused = await makeConfig('p', { paused: true });
+    expect(await checkMonitor(String(paused._id))).toEqual({ status: 'skipped', reason: 'paused' });
+    expect(await checkMonitor(String(new Types.ObjectId()))).toEqual({ status: 'skipped', reason: 'missing' });
     expect(executeApiTest).not.toHaveBeenCalled();
     expect(await ApiMonitorLogModel.countDocuments()).toBe(0);
   });
 
-  it('skips a cycle that starts while the previous one is still running', async () => {
-    await makeConfig('slow');
-    let release!: () => void;
-    executeApiTest.mockImplementation(() => new Promise((r) => (release = () => r(response(200)))));
+  it('records a time slot only once, however many times it runs', async () => {
+    const config = await makeConfig();
+    executeApiTest.mockResolvedValue(response(200));
+    const slot = new Date('2026-01-01T00:05:00Z');
 
-    const first = runMonitoringCycle();
-    await vi.waitFor(() => expect(executeApiTest).toHaveBeenCalledTimes(1));
-    await runMonitoringCycle(); // returns at once
-    expect(executeApiTest).toHaveBeenCalledTimes(1);
-
-    release();
-    await first;
+    const outcomes = await Promise.all([checkMonitor(String(config._id), slot), checkMonitor(String(config._id), slot)]);
+    expect(outcomes.map((o) => o.status).sort()).toEqual(['duplicate', 'recorded']);
     expect(await ApiMonitorLogModel.countDocuments()).toBe(1);
 
-    // and the lock is released afterwards
+    // another slot, or the same slot of another monitor, is a different check
+    await checkMonitor(String(config._id), new Date('2026-01-01T00:10:00Z'));
+    const other = await makeConfig('other');
+    await checkMonitor(String(other._id), slot);
+    expect(await ApiMonitorLogModel.countDocuments()).toBe(3);
+  });
+
+  it('keeps checks without a slot independent of each other', async () => {
+    const config = await makeConfig();
     executeApiTest.mockResolvedValue(response(200));
-    await runMonitoringCycle();
+    await checkMonitor(String(config._id));
+    await checkMonitor(String(config._id));
     expect(await ApiMonitorLogModel.countDocuments()).toBe(2);
   });
 });

@@ -1,6 +1,9 @@
 import { Schema, model } from 'mongoose';
 import { isValidUrl } from '../utils/validator.js';
 
+export const INTERVALS_MIN = [1, 5, 15, 30];
+export const DEFAULT_INTERVAL_MIN = 5;
+
 const ApiConfigSchema = new Schema(
   {
     // The account that owns this monitor. Every query must filter on it.
@@ -41,6 +44,17 @@ const ApiConfigSchema = new Schema(
     timeOutMs: {
       type: Number,
       default: 10000
+    },
+    // Minutes between checks.
+    intervalMin: {
+      type: Number,
+      enum: INTERVALS_MIN,
+      default: DEFAULT_INTERVAL_MIN
+    },
+    // A paused monitor keeps its history but is not checked.
+    paused: {
+      type: Boolean,
+      default: false
     }
   },
   {

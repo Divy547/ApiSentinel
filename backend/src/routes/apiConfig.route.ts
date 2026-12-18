@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import { createApiConfig, deleteApiConfig, getAllApiConfigs, getApiConfigById, getConfigsWithStatus, updateApiConfig } from "../controllers/apiConfig.controller.js";
+import { createApiConfig, deleteApiConfig, getAllApiConfigs, getApiConfigById, getConfigsWithStatus, pauseApiConfig, resumeApiConfig, updateApiConfig } from "../controllers/apiConfig.controller.js";
 
 const router = Router();
 
@@ -10,6 +10,8 @@ router.post("/", createApiConfig);
 router.get("/", getAllApiConfigs);
 
 router.get("/:id", getApiConfigById);
+router.post("/:id/pause", pauseApiConfig);
+router.post("/:id/resume", resumeApiConfig);
 router.put("/:id", updateApiConfig);
 router.delete("/:id", deleteApiConfig);
 

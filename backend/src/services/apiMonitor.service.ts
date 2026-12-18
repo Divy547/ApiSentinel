@@ -1,92 +1,63 @@
-import * as cron from "node-cron";
 import { ApiConfigModel } from "../models/apiConfig.models.js";
 import { ApiMonitorLogModel } from "../models/apiMonitorLog.model.js";
 import { executeApiTest } from "./apiExecuter.js";
-
-let task: cron.ScheduledTask | null = null;
-let isRunning = false;
 
 /** Up means any HTTP answer below 500, so 401 and 404 count as up. 5xx and no answer are down. */
 export function isUpStatus(statusCode: number | null | undefined): boolean {
   return typeof statusCode === "number" && statusCode >= 200 && statusCode < 500;
 }
 
-/** Checks every configured API once and stores one log per API. Skips if the previous cycle is still running. */
-export async function runMonitoringCycle(): Promise<void> {
-  if (isRunning) {
-    console.warn("⚠️ Previous monitoring cycle still running. Skipping...");
-    return;
-  }
+export type CheckOutcome =
+  | { status: "skipped"; reason: "missing" | "paused" }
+  | { status: "duplicate" }
+  | { status: "recorded"; isUp: boolean; statusCode: number | null; responseTime: number };
 
-  isRunning = true;
-  console.log("⏱ Cron triggered at", new Date().toISOString());
+/**
+ * Checks one monitor once and stores one log. `slot` is the scheduled time of this check:
+ * a second check for the same slot (a retry, or another worker) is dropped by the unique index.
+ * Throws only for unexpected failures such as a database error, so the job can be retried.
+ */
+export async function checkMonitor(configId: string, slot?: Date): Promise<CheckOutcome> {
+  const config = await ApiConfigModel.findById(configId);
+  if (!config) return { status: "skipped", reason: "missing" };
+  if (config.paused) return { status: "skipped", reason: "paused" };
 
+  const startedAt = Date.now();
+  let statusCode: number | null;
+  let responseTime: number;
+  let error: string | null;
   try {
-    const apiConfigs = await ApiConfigModel.find();
-    console.log("📦 API configs found:", apiConfigs.length);
-
-    const resuljs = await Promise.allSettled(
-      apiConfigs.map(async (config) => {
-        const startedAt = Date.now();
-        try {
-          const result = await executeApiTest({
-            method: config.method,
-            url: config.url,
-            headers: Object.fromEntries(config.headers || []),
-            queryParams: Object.fromEntries(config.queryParams || []),
-            body: config.body,
-            timeOutMs: config.timeOutMs,
-          });
-
-          const statusCode = result.statusCode;
-          const isUp = isUpStatus(statusCode);
-
-          await ApiMonitorLogModel.create({
-            apiConfigId: config._id,
-            isUp,
-            statusCode,
-            responseTime: result.responseTime, // use executor timing
-            error: result.error?.message || null,
-            checkedAt: new Date(),
-          });
-
-          console.log(
-            `✅ ${config.name} | ${statusCode} | up=${isUp} | ${result.responseTime}ms`
-          );
-        } catch (err: any) {
-          await ApiMonitorLogModel.create({
-            apiConfigId: config._id,
-            isUp: false,
-            statusCode: null,
-            responseTime: Date.now() - startedAt,
-            error: err.message || "Unknown error",
-            checkedAt: new Date(),
-          });
-
-          console.log(`❌ ${config.name} | ERROR: ${err.message}`);
-        }
-      })
-    );
-
-    const rejected = resuljs.filter((r) => r.status === "rejected").length;
-    if (rejected > 0) console.warn(`⚠️ ${rejected} monitoring tasks rejected`);
-
-    console.log("✅ Monitoring cycle finished");
-  } catch (err) {
-    console.error("🔥 Monitoring cycle failed:", err);
-  } finally {
-    isRunning = false;
-  }
-}
-
-export function startApiMonitoringService() {
-  if (task) {
-    console.warn("⚠️ Monitoring already started");
-    return;
+    const result = await executeApiTest({
+      method: config.method,
+      url: config.url,
+      headers: Object.fromEntries(config.headers || []),
+      queryParams: Object.fromEntries(config.queryParams || []),
+      body: config.body,
+      timeOutMs: config.timeOutMs,
+    });
+    statusCode = result.statusCode;
+    responseTime = result.responseTime; // executor timing
+    error = result.error?.message || null;
+  } catch (err: any) {
+    statusCode = null;
+    responseTime = Date.now() - startedAt;
+    error = err?.message || "Unknown error";
   }
 
-  console.log("🟢 Starting API monitoring service");
-
-  task = cron.schedule("* * * * *", runMonitoringCycle);
-  task.start();
+  const isUp = isUpStatus(statusCode);
+  try {
+    await ApiMonitorLogModel.create({
+      apiConfigId: config._id,
+      isUp,
+      statusCode,
+      responseTime,
+      error,
+      checkedAt: new Date(),
+      slot,
+    });
+  } catch (err: any) {
+    if (err?.code === 11000) return { status: "duplicate" };
+    throw err;
+  }
+  return { status: "recorded", isUp, statusCode, responseTime };
 }

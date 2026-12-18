@@ -3,9 +3,10 @@ import { Types } from 'mongoose';
 import { ApiConfigModel } from '../models/apiConfig.models.js';
 import { ApiMonitorLogModel } from '../models/apiMonitorLog.model.js';
 import { maxMonitorsPerUser } from '../config/limits.js';
+import { removeMonitorSchedule, syncMonitorSchedule } from '../services/scheduler.service.js';
 
 // Only these fields can be set by a client. Anything else, above all userId, is ignored.
-const EDITABLE_FIELDS = ['name', 'method', 'url', 'headers', 'queryParams', 'body', 'timeOutMs'] as const;
+const EDITABLE_FIELDS = ['name', 'method', 'url', 'headers', 'queryParams', 'body', 'timeOutMs', 'intervalMin'] as const;
 
 function pickEditable(source: unknown): Record<string, unknown> {
   const body = (source && typeof source === 'object' ? source : {}) as Record<string, unknown>;
@@ -19,6 +20,7 @@ export async function createApiConfig(req: Request, res: Response) {
     return res.status(403).json({ message: `You can have at most ${limit} monitors` });
   }
   const config = await ApiConfigModel.create({ ...pickEditable(req.body), userId });
+  await syncMonitorSchedule(config);
   res.status(201).json(config);
 }
 
@@ -64,12 +66,31 @@ export async function updateApiConfig(req: Request, res: Response) {
     { new: true, runValidators: true }
   );
   if (!updated) return res.status(404).json({ message: "Config not found" });
+  await syncMonitorSchedule(updated);
   res.json(updated);
 }
 
 export async function deleteApiConfig(req: Request, res: Response) {
   const deleted = await ApiConfigModel.findOneAndDelete({ _id: req.params.id, userId: req.auth!.userId });
   if (!deleted) return res.status(404).json({ message: "Config not found" });
+  await removeMonitorSchedule(String(deleted._id));
   await ApiMonitorLogModel.deleteMany({ apiConfigId: deleted._id });
   res.json({ message: "Deleted", id: req.params.id });
 }
+
+/** Pausing keeps the monitor and its history, and stops the checks. */
+function setPaused(paused: boolean) {
+  return async (req: Request, res: Response) => {
+    const updated = await ApiConfigModel.findOneAndUpdate(
+      { _id: req.params.id, userId: req.auth!.userId },
+      { paused },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ message: "Config not found" });
+    await syncMonitorSchedule(updated);
+    res.json(updated);
+  };
+}
+
+export const pauseApiConfig = setPaused(true);
+export const resumeApiConfig = setPaused(false);

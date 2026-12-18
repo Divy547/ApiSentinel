@@ -2,24 +2,36 @@
 // file, so a later dotenv.config() call would run after app.ts had read process.env.
 import 'dotenv/config';
 
-import app from './app.js';
 import { loadEnv } from './config/env.js';
-import { connectMongo } from './db/mongo.js';
-import { startApiMonitoringService } from './services/apiMonitor.service.js';
+import { startRuntime } from './runtime.js';
 
-async function startServer() {
+const SHUTDOWN_GRACE_MS = 30_000;
+
+async function main() {
   try {
-    const env = loadEnv();
-    app.set('trust proxy', env.TRUST_PROXY);
-    await connectMongo(env.MONGO_URI);
-    startApiMonitoringService();
-    app.listen(env.PORT, () => {
-      console.log(`Server running at http://localhost:${env.PORT}`);
-    });
+    const runtime = await startRuntime(loadEnv());
+
+    let shuttingDown = false;
+    const shutdown = (signal: string) => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      console.log(`${signal} received: finishing running checks, then exiting`);
+      // If something hangs, do not keep the host waiting.
+      setTimeout(() => process.exit(1), SHUTDOWN_GRACE_MS).unref();
+      runtime.stop().then(
+        () => process.exit(0),
+        (err) => {
+          console.error('Shutdown failed:', err);
+          process.exit(1);
+        }
+      );
+    };
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
   } catch (error) {
     console.error('Failed to start server:', error instanceof Error ? error.message : error);
     process.exit(1);
   }
 }
 
-startServer();
+main();

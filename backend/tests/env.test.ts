@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { EnvError, loadEnv } from '../src/config/env.js';
 
-const valid = { MONGO_URI: 'mongodb://localhost:27017/apisentinel' };
+const valid = { MONGO_URI: 'mongodb://localhost:27017/apisentinel', REDIS_URL: 'redis://localhost:6379' };
 
 describe('loadEnv', () => {
   it('applies defaults when only MONGO_URI is set', () => {
     expect(loadEnv(valid)).toEqual({
       MONGO_URI: valid.MONGO_URI,
+      REDIS_URL: valid.REDIS_URL,
+      RUN_API: true,
+      RUN_WORKER: true,
+      WORKER_CONCURRENCY: 5,
+      QUEUE_PREFIX: 'apisentinel',
       PORT: 3000,
       CLIENT_ORIGIN: 'http://localhost:3000',
       ALLOW_PRIVATE_TARGETS: false,
@@ -22,7 +27,7 @@ describe('loadEnv', () => {
   });
 
   it('accepts a mongodb+srv URI', () => {
-    expect(() => loadEnv({ MONGO_URI: 'mongodb+srv://u:p@cluster.example.net/db' })).not.toThrow();
+    expect(() => loadEnv({ ...valid, MONGO_URI: 'mongodb+srv://u:p@cluster.example.net/db' })).not.toThrow();
   });
 
   it('names MONGO_URI when it is missing', () => {
@@ -31,18 +36,36 @@ describe('loadEnv', () => {
   });
 
   it('treats an empty value as unset', () => {
-    expect(() => loadEnv({ MONGO_URI: '' })).toThrow(/MONGO_URI/);
+    expect(() => loadEnv({ ...valid, MONGO_URI: '' })).toThrow(/MONGO_URI/);
     expect(loadEnv({ ...valid, PORT: '' }).PORT).toBe(3000);
   });
 
   it('rejects a MONGO_URI with the wrong scheme', () => {
-    expect(() => loadEnv({ MONGO_URI: 'postgres://localhost/db' })).toThrow(/must start with mongodb/);
+    expect(() => loadEnv({ ...valid, MONGO_URI: 'postgres://localhost/db' })).toThrow(/must start with mongodb/);
   });
 
   it('rejects a bad PORT and a bad ALLOW_PRIVATE_TARGETS', () => {
     expect(() => loadEnv({ ...valid, PORT: 'abc' })).toThrow(/PORT/);
     expect(() => loadEnv({ ...valid, PORT: '70000' })).toThrow(/PORT/);
     expect(() => loadEnv({ ...valid, ALLOW_PRIVATE_TARGETS: 'yes' })).toThrow(/ALLOW_PRIVATE_TARGETS/);
+  });
+
+  it('requires a Redis URL with the right scheme', () => {
+    expect(() => loadEnv({ MONGO_URI: valid.MONGO_URI })).toThrow(/REDIS_URL is required/);
+    expect(() => loadEnv({ ...valid, REDIS_URL: 'http://localhost' })).toThrow(/must start with redis/);
+    expect(() => loadEnv({ ...valid, REDIS_URL: 'rediss://default:pw@host:6380' })).not.toThrow();
+  });
+
+  it('lets the API and worker run together or apart, but not neither', () => {
+    expect(loadEnv({ ...valid, RUN_WORKER: 'false' })).toMatchObject({ RUN_API: true, RUN_WORKER: false });
+    expect(loadEnv({ ...valid, RUN_API: 'false' })).toMatchObject({ RUN_API: false, RUN_WORKER: true });
+    expect(() => loadEnv({ ...valid, RUN_API: 'false', RUN_WORKER: 'false' })).toThrow(/cannot both be false/);
+    expect(() => loadEnv({ ...valid, RUN_API: 'maybe' })).toThrow(/RUN_API/);
+  });
+
+  it('rejects a bad WORKER_CONCURRENCY', () => {
+    expect(() => loadEnv({ ...valid, WORKER_CONCURRENCY: '0' })).toThrow(/WORKER_CONCURRENCY/);
+    expect(loadEnv({ ...valid, WORKER_CONCURRENCY: '10' }).WORKER_CONCURRENCY).toBe(10);
   });
 
   it('lists every problem at once', () => {
