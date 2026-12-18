@@ -1,11 +1,10 @@
 import { ApiConfigModel } from "../models/apiConfig.models.js";
 import { ApiMonitorLogModel } from "../models/apiMonitorLog.model.js";
 import { executeApiTest } from "./apiExecuter.js";
+import { evaluateRules } from "./checkRules.js";
+import type { Rules, RuleFailure } from "./checkRules.js";
 
-/** Up means any HTTP answer below 500, so 401 and 404 count as up. 5xx and no answer are down. */
-export function isUpStatus(statusCode: number | null | undefined): boolean {
-  return typeof statusCode === "number" && statusCode >= 200 && statusCode < 500;
-}
+export { isUpStatus } from "./checkRules.js";
 
 export type CheckOutcome =
   | { status: "skipped"; reason: "missing" | "paused" }
@@ -26,6 +25,8 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
   let statusCode: number | null;
   let responseTime: number;
   let error: string | null;
+  let rawBody = "";
+  let bodyTruncated = false;
   try {
     const result = await executeApiTest({
       method: config.method,
@@ -38,13 +39,26 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
     statusCode = result.statusCode;
     responseTime = result.responseTime; // executor timing
     error = result.error?.message || null;
+    rawBody = result.rawBody;
+    bodyTruncated = result.bodyTruncated;
   } catch (err: any) {
     statusCode = null;
     responseTime = Date.now() - startedAt;
     error = err?.message || "Unknown error";
   }
 
-  const isUp = isUpStatus(statusCode);
+  // No answer at all is down, and the error says why. Rules only apply to an answer.
+  let isUp = false;
+  let failures: RuleFailure[] = [];
+  if (statusCode !== null) {
+    const evaluation = evaluateRules(
+      { statusCode, responseTime, rawBody, bodyTruncated },
+      config.rules as Rules | undefined
+    );
+    isUp = evaluation.passed;
+    failures = evaluation.failures;
+    error = error ?? failures[0]?.message ?? null;
+  }
   try {
     await ApiMonitorLogModel.create({
       apiConfigId: config._id,
@@ -52,6 +66,7 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
       statusCode,
       responseTime,
       error,
+      failures,
       checkedAt: new Date(),
       slot,
     });

@@ -45,6 +45,28 @@ const ApiConfigSchema = new Schema(
       type: Number,
       default: 10000
     },
+    // What a good answer looks like beyond "some answer". Validated by validation/rules.ts.
+    rules: {
+      type: new Schema(
+        {
+          expectedStatus: { type: [Number], default: undefined },
+          maxResponseTimeMs: { type: Number },
+          bodyContains: { type: String },
+          json: {
+            type: [new Schema(
+              {
+                path: { type: String, required: true },
+                mode: { type: String, enum: ['exists', 'equals'], required: true },
+                value: { type: Schema.Types.Mixed },
+              },
+              { _id: false }
+            )],
+            default: undefined,
+          },
+        },
+        { _id: false }
+      ),
+    },
     // Minutes between checks.
     intervalMin: {
       type: Number,

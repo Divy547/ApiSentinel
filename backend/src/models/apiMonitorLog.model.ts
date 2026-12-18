@@ -20,6 +20,17 @@ const ApiMonitorLogSchema = new Schema({
     error: {
         type: String,
     },
+    // Which response rules failed, with what was expected and what was seen (values are
+    // shortened). The response body itself is never stored.
+    failures: {
+        type: [new Schema({
+            rule: { type: String, required: true },
+            expected: { type: String, required: true },
+            actual: { type: String, required: true },
+            message: { type: String, required: true },
+        }, { _id: false })],
+        default: undefined,
+    },
     checkedAt: {
         type: Date,
         default: Date.now

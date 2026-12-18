@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import { ApiConfigModel } from '../models/apiConfig.models.js';
 import { ApiMonitorLogModel } from '../models/apiMonitorLog.model.js';
 import { maxMonitorsPerUser } from '../config/limits.js';
+import { parseRules } from '../validation/rules.js';
 import { removeMonitorSchedule, syncMonitorSchedule } from '../services/scheduler.service.js';
 
 // Only these fields can be set by a client. Anything else, above all userId, is ignored.
@@ -13,13 +14,30 @@ function pickEditable(source: unknown): Record<string, unknown> {
   return Object.fromEntries(EDITABLE_FIELDS.filter((k) => k in body).map((k) => [k, body[k]]));
 }
 
+/**
+ * The editable fields of a request, with `rules` validated and cleaned. Returns a message
+ * instead when the rules are invalid. Sending `rules: {}` clears them.
+ */
+function readEditable(source: unknown): { ok: true; fields: Record<string, unknown> } | { ok: false; message: string } {
+  const fields = pickEditable(source);
+  const body = (source && typeof source === 'object' ? source : {}) as Record<string, unknown>;
+  if ('rules' in body) {
+    const parsed = parseRules(body.rules);
+    if (!parsed.ok) return parsed;
+    fields.rules = JSON.parse(JSON.stringify(parsed.rules)); // drops undefined keys
+  }
+  return { ok: true, fields };
+}
+
 export async function createApiConfig(req: Request, res: Response) {
   const userId = req.auth!.userId;
   const limit = maxMonitorsPerUser();
   if ((await ApiConfigModel.countDocuments({ userId })) >= limit) {
     return res.status(403).json({ message: `You can have at most ${limit} monitors` });
   }
-  const config = await ApiConfigModel.create({ ...pickEditable(req.body), userId });
+  const editable = readEditable(req.body);
+  if (!editable.ok) return res.status(400).json({ message: editable.message });
+  const config = await ApiConfigModel.create({ ...editable.fields, userId });
   await syncMonitorSchedule(config);
   res.status(201).json(config);
 }
@@ -60,9 +78,11 @@ export async function getConfigsWithStatus(req: Request, res: Response) {
 }
 
 export async function updateApiConfig(req: Request, res: Response) {
+  const editable = readEditable(req.body);
+  if (!editable.ok) return res.status(400).json({ message: editable.message });
   const updated = await ApiConfigModel.findOneAndUpdate(
     { _id: req.params.id, userId: req.auth!.userId },
-    pickEditable(req.body),
+    editable.fields,
     { new: true, runValidators: true }
   );
   if (!updated) return res.status(404).json({ message: "Config not found" });
