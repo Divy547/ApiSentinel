@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   Database,
   FileText,
   Settings,
-  User,
+  LogOut,
 } from "lucide-react";
+import { useAuth } from "@/context/AuthProvider";
 
 export default function Layout({
   children,
@@ -16,6 +17,13 @@ export default function Layout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, logout } = useAuth();
+
+  const handleLogout = async () => {
+    await logout();
+    router.replace("/login");
+  };
 
   const navItems = [
     { name: "Dashboard", href: "/dashboard", icon: Activity },
@@ -59,6 +67,18 @@ export default function Layout({
                   </Link>
                 );
               })}
+              <div className="flex items-center gap-3 pl-6 border-l border-gray-200">
+                <span className="text-sm text-gray-500 max-w-[12rem] truncate" title={user?.email}>
+                  {user?.email}
+                </span>
+                <button
+                  onClick={handleLogout}
+                  className="flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Log out
+                </button>
+              </div>
             </div>
           </div>
         </div>

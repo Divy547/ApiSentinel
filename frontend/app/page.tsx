@@ -42,12 +42,20 @@ export default function LandingPage() {
                 API Sentinel
               </span>
             </div>
-            <Link
-              href="/dashboard/api-management"
-              className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm"
-            >
-              Get Started
-            </Link>
+            <div className="flex items-center gap-4">
+              <Link
+                href="/login"
+                className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors"
+              >
+                Log in
+              </Link>
+              <Link
+                href="/signup"
+                className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm"
+              >
+                Get Started
+              </Link>
+            </div>
           </div>
         </div>
       </header>
@@ -93,7 +101,7 @@ export default function LandingPage() {
             times, and get instant alerts when things go wrong.
           </p>
           <Link
-            href="/dashboard/api-management"
+            href="/signup"
             className="inline-flex items-center gap-2 px-6 py-3 text-base font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-600/20"
           >
             Get Started

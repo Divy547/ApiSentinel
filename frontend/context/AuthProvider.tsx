@@ -1,0 +1,78 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { setCsrfToken, setUnauthorizedHandler } from "@/services/apiClient";
+import * as authApi from "@/services/auth";
+import type { AuthUser } from "@/services/auth";
+
+type AuthStatus = "loading" | "authenticated" | "unauthenticated";
+
+type AuthContextValue = {
+  status: AuthStatus;
+  user: AuthUser | null;
+  login: (email: string, password: string) => Promise<void>;
+  signup: (email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+};
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [status, setStatus] = useState<AuthStatus>("loading");
+
+  const accept = useCallback((result: authApi.AuthResult) => {
+    setCsrfToken(result.csrfToken);
+    setUser(result.user);
+    setStatus("authenticated");
+  }, []);
+
+  const clear = useCallback(() => {
+    setCsrfToken(null);
+    setUser(null);
+    setStatus("unauthenticated");
+  }, []);
+
+  // Restore the session on page load.
+  useEffect(() => {
+    let cancelled = false;
+    authApi
+      .fetchMe()
+      .then((result) => !cancelled && accept(result))
+      .catch(() => !cancelled && clear());
+    return () => {
+      cancelled = true;
+    };
+  }, [accept, clear]);
+
+  // Any data request that comes back 401 means the session ended elsewhere or expired.
+  useEffect(() => {
+    setUnauthorizedHandler(clear);
+    return () => setUnauthorizedHandler(null);
+  }, [clear]);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      status,
+      user,
+      login: async (email, password) => accept(await authApi.login(email, password)),
+      signup: async (email, password) => accept(await authApi.signup(email, password)),
+      logout: async () => {
+        try {
+          await authApi.logout();
+        } finally {
+          clear();
+        }
+      },
+    }),
+    [status, user, accept, clear]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
+  return ctx;
+}

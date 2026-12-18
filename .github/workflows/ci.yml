@@ -44,7 +44,7 @@ jobs:
       run:
         working-directory: frontend
     env:
-      NEXT_PUBLIC_API_BASE: http://localhost:3001
+      BACKEND_URL: http://localhost:3001
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2

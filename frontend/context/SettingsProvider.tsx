@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { AppSettings } from "@/types/settings.type";
 import { getSettings, saveSettings } from "@/services/settings";
+import { useAuth } from "@/context/AuthProvider";
 
 type SettingsContextValue = {
   settings: AppSettings;
@@ -21,6 +22,7 @@ const SettingsContext = createContext<SettingsContextValue | null>(null);
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
   const [loading, setLoading] = useState(true);
+  const { status } = useAuth();
 
   // Load settings from backend
   const refresh = async () => {
@@ -47,9 +49,16 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  // Settings belong to the signed-in account, so load them once login is confirmed
+  // and drop them on logout.
   useEffect(() => {
-    refresh();
-  }, []);
+    if (status === "authenticated") {
+      refresh();
+    } else if (status === "unauthenticated") {
+      setSettings(defaultSettings);
+      setLoading(false);
+    }
+  }, [status]);
 
   const value = useMemo(
     () => ({
