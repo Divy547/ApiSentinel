@@ -1,0 +1,260 @@
+# API Sentinel: build plan
+
+Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month.
+
+**The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
+
+Status: planning only. Nothing below has been started. Prices and limits were checked on 2026-12-18.
+
+## Ground rules
+
+- Work through the phases in order. A phase is finished when its "Done when" line is true.
+- Screens added before Phase 11 stay plain and reuse the current components. All visual work waits for the redesign.
+- Every phase adds tests for what it builds. Tests use a throwaway MongoDB, never Atlas.
+- Anything that deletes or migrates data in Atlas needs a backup and your approval first.
+
+## Overview
+
+| Phase | What it delivers | Depends on |
+|---|---|---|
+| 0 | Clean starting point: one repo, tests, CI | - |
+| 1 | Accounts, login, per-user data | 0 |
+| 2 | Job queue and separate worker | 1 |
+| 3 | Response checks, "Test now", encrypted secrets | 2 |
+| 4 | Incidents | 3 |
+| 5 | Email, Discord, Slack and webhook alerts | 4 |
+| 6 | Uptime history and data retention | 2 |
+| 7 | Live updates | 2, 4 |
+| 8 | Public status page | 4, 6 |
+| 9 | API keys, docs and small extras | 3 |
+| 10 | AI incident summary | 4 |
+| 11 | Frontend redesign and launch | all |
+
+**If time runs short:** phases 0-7 and 11 are the core. Phases 8-10 can be cut without breaking anything.
+
+## Phase 0: Foundation
+
+- [x] Check which GitHub repos the current deployments use (2026-12-18, see "Decisions" below)
+- [ ] Check in the Render dashboard why `apisentinel-backend-n0dh` was suspended. If Render flagged its outbound traffic, skip Render and go straight to Northflank
+- [ ] Keep that old service suspended, then delete it: it runs old code with the open `/dev/execute` endpoint
+- [ ] Commit the 2026-12-18 bug fixes
+- [ ] Move to one repo, `ApiSentinel`: back up, then remove, the nested `.git` folders in `backend/` and `frontend/`. Their commits are already on GitHub, and their committed files match the main repo except for a README in `backend/`
+- [ ] Archive `ApiSentinel-Backend` and `ApiSentinel-Frontend` on GitHub once nothing deploys from them
+- [ ] Validate environment variables at startup, with a clear error when one is missing
+- [ ] Set up Vitest, Supertest and an in-memory MongoDB; port the checks used for the bug fixes
+- [ ] Add a `docker-compose.yml` for local MongoDB and Redis
+- [ ] Add GitHub Actions: type-check, lint, test and build on every push
+- [ ] Add `GET /health`
+
+**Done when:** a fresh clone runs locally with one documented set of commands, and CI passes.
+
+## Phase 1: Accounts and login
+
+- [ ] `User` and `Session` models; passwords hashed with Argon2id
+- [ ] Sign up, log in, log out, and current-user endpoints
+- [ ] Sessions in an httpOnly cookie. Proxy API calls through Next.js rewrites so the cookie is first-party; the frontend and backend will be on different domains
+- [ ] CSRF protection, and rate limits on login and sign-up
+- [ ] Add an owner to monitors and settings; scope every query to the logged-in user
+- [ ] Require login on `/api/test` too
+- [ ] Limit monitors per user (suggested: 10)
+- [ ] Migrate existing Atlas data to your account (backup and approval first)
+- [ ] Plain login and sign-up pages; protect `/dashboard`
+- [ ] Optional: GitHub login
+- [ ] Tests proving user A cannot read, change or delete user B's data
+
+Deploy only after the tasks above, so the backend is never public without login:
+
+- [ ] Create a new Render free web service from `ApiSentinel`, with root directory `backend`
+- [ ] Add a cron-job.org job that calls `/health` every 10 minutes to keep it awake
+- [ ] Delete the old Vercel projects and create one new project from `ApiSentinel`, with root directory `frontend`
+
+**Done when:** two accounts see completely separate data, logged-out requests get a 401, and the new Vercel site works with the new Render backend.
+
+Email verification and password reset need email, so they are in Phase 5.
+
+## Phase 2: Job queue and worker
+
+- [ ] Add Redis and BullMQ
+- [ ] Separate the API and worker code so they can run as two processes or as one, controlled by a `RUN_WORKER` setting. Render runs both in one process; Northflank runs them separately
+- [ ] On Render, use its free Key Value instance for Redis. It loses all data on restart, so nothing important may live only in Redis
+- [ ] Replace the single cron with one scheduled job per monitor
+- [ ] Per-monitor interval: 1, 5, 15 or 30 minutes (default 5)
+- [ ] Pause and resume a monitor
+- [ ] Keep schedules in sync on create, edit, pause and delete, and rebuild them from MongoDB at startup
+- [ ] Concurrency limit, retry rules, and no duplicate checks for the same time slot
+- [ ] Clean shutdown: finish running checks before exit
+- [ ] Dockerfile for both processes
+
+**Done when:** with separate processes, restarting the API does not interrupt checks; two workers never check a monitor twice; and wiping Redis loses no monitors or schedules.
+
+## Phase 3: Response checks and secrets
+
+- [ ] Rules per monitor: expected status, maximum response time, body contains text, JSON path exists or equals a value
+- [ ] Save which rule failed, with expected and actual values
+- [ ] Cap the response size that is read; never store full response bodies
+- [ ] "Test now" button that runs the request and shows the result before saving
+- [ ] Encrypt saved header values with AES-256-GCM, using a key from the environment
+- [ ] Never return secret values from the API; show them masked, and allow replacing them
+- [ ] Encrypt the header values already stored (backup and approval first)
+- [ ] Close the DNS rebinding gap by connecting to the exact address that was checked
+
+**Done when:** a 200 response with the wrong body counts as a failure, and no API response contains a saved secret.
+
+## Phase 4: Incidents
+
+- [ ] `Incident` model: monitor, start, end, cause, status
+- [ ] Open after N failed checks in a row (default 3); close after M good ones (default 2)
+- [ ] Guarantee at most one open incident per monitor, enforced by the database
+- [ ] Incident timeline: first failure, opened, alerts sent, recovered
+- [ ] Plain incident list and detail page
+- [ ] Tests for flapping, recovery and worker restarts during an incident
+
+**Done when:** one short blip opens nothing, and a real outage opens exactly one incident that closes itself.
+
+## Phase 5: Alerts
+
+- [ ] Notification queue, separate from checks, with retries and delivery status
+- [ ] Email through a provider's HTTP API (Render's free plan blocks SMTP ports, so this keeps hosting flexible)
+- [ ] Alerts on incident opened and recovered, sent once each
+- [ ] Email verification and password reset
+- [ ] Discord and Slack webhooks
+- [ ] Custom webhooks signed with HMAC, sent through the same URL guard as monitors
+- [ ] Alert settings per monitor, with a "Send test alert" button
+- [ ] Daily email cap per user, so one account cannot use up the free quota
+
+**Done when:** stopping a test API sends one "down" alert and one "recovered" alert, even if a delivery has to be retried.
+
+## Phase 6: Uptime history and retention
+
+- [ ] Hourly summary per monitor: checks, failures, average and p95 response time
+- [ ] 24-hour, 7-day and 30-day uptime and response time endpoints
+- [ ] Monitor detail page with history charts
+- [ ] Replace the misleading "Uptime" and "Average Response Time" dashboard figures
+- [ ] Keep raw logs for 7 days and hourly summaries for 90 days, using TTL indexes
+- [ ] Build summaries from existing logs before turning on expiry (backup and approval first)
+- [ ] Server-side log filtering and pagination
+
+**Done when:** 30-day charts load from summaries, and database size stays flat over time.
+
+## Phase 7: Live updates
+
+- [ ] Worker publishes check results and incident changes through Redis
+- [ ] Server-Sent Events endpoint that sends each user only their own events
+- [ ] Connect the browser straight to the API for this stream with a short-lived ticket, since a hosting proxy may cut long connections
+- [ ] Heartbeats, automatic reconnect, and a data refetch after reconnecting
+- [ ] Fall back to polling if the stream is unavailable
+
+**Done when:** a failing API changes on an open dashboard within 2 seconds of the check, without a refresh.
+
+## Phase 8: Public status page
+
+- [ ] Choose monitors and a page address such as `/status/my-app`
+- [ ] Show current status, 90-day uptime bars and recent incidents
+- [ ] Expose only display names and status, never URLs, headers or error details
+- [ ] Cache responses and rate-limit the public endpoint
+- [ ] Optional: embeddable status badge
+
+**Done when:** a logged-out visitor can open the page, and it leaks no private monitor details.
+
+## Phase 9: API keys, docs and extras
+
+- [ ] Create and revoke API keys; store only a hash, show the key once
+- [ ] Read-only and read-write keys, rate-limited per key
+- [ ] OpenAPI spec with a hosted docs page
+- [ ] SSL certificate expiry warnings
+- [ ] Maintenance windows that pause alerts
+- [ ] Import monitors from a Postman collection or OpenAPI file
+
+**Done when:** a script can create a monitor using only the docs and a key.
+
+## Phase 10: AI incident summary
+
+- [ ] One small provider interface, so the model can be swapped with an environment variable
+- [ ] Send only incident facts: timings, status codes, error types and failed rules. Never send headers, secrets, full URLs or response bodies
+- [ ] Treat error text from monitored sites as untrusted data in the prompt
+- [ ] Require structured output: what happened, when, likely cause, what to check next
+- [ ] Generate once when an incident closes, plus on request; save it so it is never paid for twice
+- [ ] Daily limit per user, and a plain template summary when AI is off, over quota or failing
+- [ ] Label it as AI-generated, with the real data beside it
+
+**Done when:** summaries appear on closed incidents, and turning AI off breaks nothing.
+
+## Phase 11: Frontend redesign and launch (last)
+
+Direction: a dark, compact monitoring console with problems first.
+
+**Design**
+- [ ] Define colours, type, spacing and status styles as design tokens
+- [ ] Mock up the dashboard and monitor detail page, and agree on them before building the rest
+
+**Build**
+- [ ] Base components: buttons, inputs, dialogs, tables, badges, toasts
+- [ ] App shell with a sidebar, including a mobile layout
+- [ ] Dashboard: open incidents first, then a dense monitor list with an uptime bar per API
+- [ ] Monitor detail, incidents, logs, alert settings, API keys and account pages
+- [ ] Login, sign-up and public status pages
+- [ ] Landing page that promises only what the product does
+- [ ] Replace `any` with shared types; lint passes with no errors
+- [ ] Loading, empty and error states on every screen
+- [ ] Keyboard access, contrast and reduced-motion checks
+
+**Launch**
+- [ ] Playwright tests for the main flow: sign up, add monitor, outage, alert, recovery
+- [ ] Read-only demo account with sample data
+- [ ] Structured logs and error tracking for API Sentinel itself
+- [ ] Decide whether Render has been steady enough or to move to Northflank (card needed)
+- [ ] Production deployment, then one week of observation
+- [ ] Rewrite the README: live demo, screenshots, architecture diagram, key decisions
+
+**Done when:** a recruiter can open the live link, use the demo and understand the architecture from the README.
+
+## Hosting and budget
+
+Target: **$0 a month**.
+
+| Part | Choice | Free limit | Fallback |
+|---|---|---|---|
+| Frontend | Vercel Hobby | Personal, non-commercial use | Cloudflare |
+| API and worker, while building | Render Free, 1 web service | 750 hours a month for the whole workspace; sleeps after 15 idle minutes | Northflank Sandbox |
+| API and worker, public launch | Northflank Sandbox, 2 services | $20 of resources a month, always on; needs a payment method on file | Azure for Students credit, then Fly.io ($5 monthly allowance, card needed) |
+| Redis, while building | Render Key Value Free | 1 instance, data lost on restart | Upstash: 500K commands a month |
+| Redis, public launch | Northflank Sandbox, 1 addon | Counts toward the same $20 | Run Redis beside the worker |
+| Keep-awake ping | cron-job.org | Free, up to once a minute | - |
+| Database | MongoDB Atlas Free | 0.5 GB, 100 operations/second | Shorter retention |
+| Email | Brevo | 300 a day | Resend: 100 a day, 3,000 a month |
+| AI summary | Groq | 100 requests a day per model | Gemini free tier, or Claude Haiku 5.5 at about $0.0003 per summary |
+| CI | GitHub Actions | Free for public repos | - |
+
+**Limits of running on Render:**
+- One always-on service uses up to 744 of the 750 free hours, so no second free web service can run all month in that workspace
+- Render may suspend free services with unusually high outbound traffic. Keep to 5-minute checks and few monitors
+- Render can restart free services at any time, so some checks will be missed. It advises against free services for production
+- The keep-awake ping is not an official feature and may stop being allowed
+
+Estimated Northflank use is $16.47 of the $20: two services at 0.2 vCPU and 512 MB ($5.47 each) plus Redis ($5.52).
+
+Azure for Students is the fallback, not the first choice. A small always-on VM in Central India (B2ats v2, 1 GB RAM) costs about $10.80 a month: VM $4.49, disk $2.64, public IP $3.65. That is about $129 a year against a $100 yearly credit that another project already shares.
+
+Design limits that keep it free:
+- 5-minute default interval, 10 monitors per user, about 50 monitors in total
+- 7 days of raw logs and 90 days of hourly summaries. At about 300 bytes per log (an estimate), 50 monitors checked every minute need under 200 MB
+
+Recheck all limits before Phase 2 and before launch. Free plans change often.
+
+## Decisions
+
+Made on 2026-12-18:
+
+1. **Hosting:** Render Free while building, kept awake by a ping, with the API and worker in one process. Northflank Sandbox for the public launch, unless Render proves steady enough. Azure for Students is the fallback.
+2. **Repos:** merge the three into `ApiSentinel`.
+3. **Retention:** delete raw logs after 7 days; keep hourly summaries for 90 days. Build the summaries and take a backup before turning on deletion.
+
+Deployment state found on 2026-12-18:
+
+- Vercel has production deployments from both `ApiSentinel` and `ApiSentinel-Frontend`. Both will be replaced by one new project
+- The live site calls a backend on Render (`apisentinel-backend-n0dh.onrender.com`), which is suspended and returns 503. It will not be brought back
+- Local commit `2774ff8` and the bug fixes are not on GitHub yet
+
+Still open:
+
+- Custom domain: optional, and the only likely yearly cost. Not needed before Phase 11.
