@@ -13,6 +13,8 @@ type AuthContextValue = {
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Reads the account again, for example after its email was verified in this browser. */
+  refresh: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -57,6 +59,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       login: async (email, password) => accept(await authApi.login(email, password)),
       signup: async (email, password) => accept(await authApi.signup(email, password)),
+      refresh: async () => {
+        try {
+          accept(await authApi.fetchMe());
+        } catch {
+          /* a 401 here is handled like any other: the session is gone */
+        }
+      },
       logout: async () => {
         try {
           await authApi.logout();

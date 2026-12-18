@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Activity } from "lucide-react";
 import { useAuth } from "@/context/AuthProvider";
 import { errorMessage } from "@/services/apiClient";
@@ -20,6 +20,8 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // The reset page sends people here with ?reset=1 once the password is changed.
+  const justReset = useSearchParams().get("reset") === "1";
 
   const isSignup = mode === "signup";
 
@@ -82,6 +84,20 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
             />
             {isSignup && <p className="mt-1 text-xs text-gray-500">At least 10 characters.</p>}
           </div>
+
+          {!isSignup && (
+            <p className="text-right -mt-2">
+              <Link href="/forgot-password" className="text-xs text-indigo-600 hover:underline">
+                Forgot your password?
+              </Link>
+            </p>
+          )}
+
+          {justReset && !isSignup && (
+            <p role="status" className="text-sm text-green-700">
+              Password changed. Log in with the new one.
+            </p>
+          )}
 
           {error && (
             <p role="alert" className="text-sm text-red-600">

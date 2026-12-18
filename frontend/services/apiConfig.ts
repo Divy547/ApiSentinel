@@ -20,6 +20,10 @@ export interface ApiConfigPayload {
     failuresToOpen?: number;
     /** Good checks in a row that close it again (1 to 10, default 2). */
     successesToClose?: number;
+    /** Whether alerts are sent for this monitor. */
+    alertsEnabled?: boolean;
+    /** The channels to use; null means every enabled channel of the account. */
+    alertChannelIds?: string[] | null;
     /** Response checks. `{}` clears them. */
     rules?: RulesPayload;
 }

@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X, Plus, Trash2 } from "lucide-react";
 import { createApiConfig, INTERVAL_OPTIONS, testApi, THRESHOLD_OPTIONS, updateApiConfig } from "@/services/apiConfig";
 import type { TestRequest, TestResult } from "@/services/apiConfig";
 import { errorMessage } from "@/services/apiClient";
+import { getChannels, testMonitorAlert } from "@/services/alerts";
+import type { AlertChannel, TestAlertResult } from "@/services/alerts";
 import { formToRules, rulesToForm } from "@/utils/rulesForm";
 import ResponseRulesEditor from "@/components/ui/ResponseRulesEditor";
 import TestResultPanel from "@/components/ui/TestResultPanel";
@@ -40,6 +42,27 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
     const [body, setBody] = useState(
         api?.body != null ? JSON.stringify(api.body, null, 2) : ""
     );
+
+    // Alerts: by default every enabled channel is used; picking some narrows it.
+    const [alertsEnabled, setAlertsEnabled] = useState<boolean>(api?.alertsEnabled ?? true);
+    const [selectedChannels, setSelectedChannels] = useState<string[] | null>(
+        Array.isArray(api?.alertChannelIds) ? api.alertChannelIds : null
+    );
+    const [channels, setChannels] = useState<AlertChannel[]>([]);
+    const [alertTest, setAlertTest] = useState<TestAlertResult[] | null>(null);
+    const [alertTesting, setAlertTesting] = useState(false);
+
+    useEffect(() => {
+        let cancelled = false;
+        getChannels()
+            .then((list) => !cancelled && setChannels(list))
+            .catch(() => {
+                /* the section just shows no channels; saving still works */
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     const [rulesForm, setRulesForm] = useState(rulesToForm(api?.rules));
     const [testing, setTesting] = useState(false);
@@ -118,6 +141,25 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
         }
     }
 
+    function toggleChannel(id: string) {
+        // Start from "all enabled channels" the first time one is unticked.
+        const current = selectedChannels ?? channels.filter((c) => c.enabled).map((c) => c.id);
+        setSelectedChannels(current.includes(id) ? current.filter((c) => c !== id) : [...current, id]);
+    }
+
+    async function handleTestAlert() {
+        setError(null);
+        setAlertTest(null);
+        setAlertTesting(true);
+        try {
+            setAlertTest(await testMonitorAlert(api._id));
+        } catch (e) {
+            setError(errorMessage(e, "The test alert could not be sent."));
+        } finally {
+            setAlertTesting(false);
+        }
+    }
+
     async function handleSave() {
         setError(null);
 
@@ -125,7 +167,7 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
         const built = buildRequest();
         if (!("request" in built)) return setError(built.error);
 
-        const payload = { ...built.request, name: name.trim(), intervalMin, failuresToOpen, successesToClose };
+        const payload = { ...built.request, name: name.trim(), intervalMin, failuresToOpen, successesToClose, alertsEnabled, alertChannelIds: selectedChannels };
 
         setLoading(true);
         try {
@@ -350,6 +392,76 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
                                 </div>
                             ))}
                         </div>
+                    </div>
+
+                    {/* Alerts */}
+                    <div>
+                        <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
+                            <input
+                                type="checkbox"
+                                checked={alertsEnabled}
+                                onChange={(e) => setAlertsEnabled(e.target.checked)}
+                                className="rounded border-gray-300"
+                            />
+                            Send alerts when this API goes down and recovers
+                        </label>
+                        {alertsEnabled && (
+                            <div className="ml-6 space-y-1">
+                                {channels.length === 0 && <p className="text-xs text-gray-500">Loading channels…</p>}
+                                {channels.map((c) => {
+                                    const checked = selectedChannels ? selectedChannels.includes(c.id) : c.enabled;
+                                    return (
+                                        <label key={c.id} className="flex items-center gap-2 text-sm text-gray-700">
+                                            <input
+                                                type="checkbox"
+                                                checked={checked}
+                                                onChange={() => toggleChannel(c.id)}
+                                                className="rounded border-gray-300"
+                                            />
+                                            {c.name}
+                                            <span className="text-xs text-gray-500">
+                                                {c.type}
+                                                {!c.enabled ? ", turned off" : ""}
+                                                {c.type === "email" && !c.verified ? ", not confirmed" : ""}
+                                            </span>
+                                        </label>
+                                    );
+                                })}
+                                <p className="text-xs text-gray-500 pt-1">
+                                    {selectedChannels ? "Only the ticked channels are used." : "All your enabled channels are used."}{" "}
+                                    {selectedChannels && (
+                                        <button type="button" onClick={() => setSelectedChannels(null)} className="underline hover:no-underline">
+                                            Use all enabled channels
+                                        </button>
+                                    )}
+                                </p>
+                                {isEdit && (
+                                    <div className="pt-2">
+                                        <button
+                                            type="button"
+                                            onClick={handleTestAlert}
+                                            disabled={alertTesting || loading}
+                                            className="px-3 py-1.5 text-xs font-medium text-indigo-700 bg-white border border-indigo-200 rounded-lg hover:bg-indigo-50 disabled:opacity-60"
+                                        >
+                                            {alertTesting ? "Sending…" : "Send test alert"}
+                                        </button>
+                                        <p className="text-xs text-gray-500 mt-1">Uses the channels as last saved.</p>
+                                        {alertTest && (
+                                            <ul className="mt-2 space-y-0.5" role="status">
+                                                {alertTest.map((r) => (
+                                                    <li
+                                                        key={r.channelId}
+                                                        className={`text-xs ${r.status === "sent" ? "text-green-700" : "text-red-700"}`}
+                                                    >
+                                                        {r.channelName}: {r.status === "sent" ? "sent" : r.error ?? r.status}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     {/* Response checks */}

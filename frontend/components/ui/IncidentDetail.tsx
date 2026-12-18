@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import EmptyState from "@/components/ui/EmptyState";
+import DeliveryBadge from "@/components/ui/DeliveryBadge";
 import IncidentStatusBadge from "@/components/ui/IncidentStatusBadge";
 import Skeleton from "@/components/ui/Skeleton";
 import { useSettings } from "@/context/SettingsProvider";
@@ -15,6 +16,7 @@ const EVENT_LABEL: Record<IncidentEvent["type"], { title: string; dot: string }>
   first_failure: { title: "First failed check", dot: "bg-amber-500" },
   opened: { title: "Incident opened", dot: "bg-red-500" },
   alert_sent: { title: "Alert sent", dot: "bg-indigo-500" },
+  alert_failed: { title: "Alert not delivered", dot: "bg-orange-500" },
   recovered: { title: "Recovered", dot: "bg-green-500" },
 };
 
@@ -140,6 +142,33 @@ export default function IncidentDetail({ id }: { id: string }) {
             </li>
           )}
         </ol>
+      </section>
+
+      <section className="bg-white rounded-lg border border-gray-200 p-6">
+        <h2 className="text-lg font-semibold text-gray-900 mb-4">Alerts</h2>
+        {incident.alerts.length === 0 ? (
+          <p className="text-sm text-gray-500">
+            No alerts were sent for this incident.{" "}
+            <Link href="/dashboard/alerts" className="text-indigo-600 hover:underline">
+              Set up alert channels
+            </Link>
+          </p>
+        ) : (
+          <ul className="divide-y divide-gray-100">
+            {incident.alerts.map((alert) => (
+              <li key={alert.id} className="py-2 flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-sm text-gray-900">
+                    {alert.kind === "incident_opened" ? "Down alert" : alert.kind === "incident_resolved" ? "Recovery alert" : "Test alert"}{" "}
+                    to {alert.channelName}
+                  </p>
+                  {alert.error && <p className="text-xs text-gray-500">{alert.error}</p>}
+                </div>
+                <DeliveryBadge status={alert.status} attempts={alert.attempts} />
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="bg-white rounded-lg border border-gray-200 overflow-hidden">

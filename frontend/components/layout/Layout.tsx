@@ -5,12 +5,16 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   AlertTriangle,
+  Bell,
   Database,
   FileText,
   Settings,
   LogOut,
 } from "lucide-react";
+import { useState } from "react";
 import { useAuth } from "@/context/AuthProvider";
+import { errorMessage } from "@/services/apiClient";
+import { resendVerification } from "@/services/auth";
 
 export default function Layout({
   children,
@@ -21,6 +25,20 @@ export default function Layout({
   const router = useRouter();
   const { user, logout } = useAuth();
 
+  const [verifyNote, setVerifyNote] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+
+  async function handleResend() {
+    setResending(true);
+    try {
+      setVerifyNote((await resendVerification()).message);
+    } catch (err) {
+      setVerifyNote(errorMessage(err, "Could not send the email"));
+    } finally {
+      setResending(false);
+    }
+  }
+
   const handleLogout = async () => {
     await logout();
     router.replace("/login");
@@ -30,6 +48,7 @@ export default function Layout({
     { name: "Dashboard", href: "/dashboard", icon: Activity },
     { name: "APIs", href: "/dashboard/api-management", icon: Database },
     { name: "Incidents", href: "/dashboard/incidents", icon: AlertTriangle },
+    { name: "Alerts", href: "/dashboard/alerts", icon: Bell },
     { name: "Logs", href: "/dashboard/logs", icon: FileText },
     { name: "Settings", href: "/dashboard/settings", icon: Settings },
   ];
@@ -89,6 +108,23 @@ export default function Layout({
           </div>
         </div>
       </nav>
+
+      {user && !user.emailVerified && (
+        <div role="status" className="bg-amber-50 border-b border-amber-200">
+          <div className="max-w-7xl mx-auto px-8 py-2 flex items-center gap-3 text-sm text-amber-900">
+            <span>
+              {verifyNote ?? `Confirm ${user.email} to get alerts by email. We sent you a link.`}
+            </span>
+            <button
+              onClick={handleResend}
+              disabled={resending}
+              className="font-medium underline hover:no-underline disabled:opacity-60"
+            >
+              {resending ? "Sending…" : "Resend email"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-8 py-8">

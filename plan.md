@@ -4,7 +4,7 @@ Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month
 
 **The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
 
-Status: Phase 0 complete (2026-12-18). Phases 1-4 are built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
+Status: Phase 0 complete (2026-12-18). Phases 1-5 are built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
 
 ## Ground rules
 
@@ -115,16 +115,16 @@ Email verification and password reset need email, so they are in Phase 5.
 
 ## Phase 5: Alerts
 
-- [ ] Notification queue, separate from checks, with retries and delivery status
-- [ ] Email through a provider's HTTP API (Render's free plan blocks SMTP ports, so this keeps hosting flexible)
-- [ ] Alerts on incident opened and recovered, sent once each
-- [ ] Email verification and password reset
-- [ ] Discord and Slack webhooks
-- [ ] Custom webhooks signed with HMAC, sent through the same URL guard as monitors
-- [ ] Alert settings per monitor, with a "Send test alert" button
-- [ ] Daily email cap per user, so one account cannot use up the free quota
+- [x] Notification queue, separate from checks, with retries and delivery status (`Delivery` documents in MongoDB, BullMQ queue `notifications`, a sweeper that rebuilds lost jobs)
+- [x] Email through a provider's HTTP API (Render's free plan blocks SMTP ports, so this keeps hosting flexible). Brevo and Resend are built; creating the account and sender is an owner step, see `docs/alerts.md`
+- [x] Alerts on incident opened and recovered, sent once each
+- [x] Email verification and password reset
+- [x] Discord and Slack webhooks
+- [x] Custom webhooks signed with HMAC, sent through the same URL guard as monitors
+- [x] Alert settings per monitor, with a "Send test alert" button
+- [x] Daily email cap per user, so one account cannot use up the free quota
 
-**Done when:** stopping a test API sends one "down" alert and one "recovered" alert, even if a delivery has to be retried.
+**Done when:** stopping a test API sends one "down" alert and one "recovered" alert, even if a delivery has to be retried. **Built and tested 2026-12-18** (`tests/notificationQueue.test.ts` runs exactly that through the real queue, with the first email failing). Not yet run with a real email provider.
 
 ## Phase 6: Uptime history and retention
 

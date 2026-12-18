@@ -1,4 +1,5 @@
 import { apiClient } from "./apiClient";
+import type { Delivery } from "./alerts";
 
 export type IncidentStatus = "open" | "resolved";
 
@@ -17,7 +18,7 @@ export interface Incident {
 }
 
 export interface IncidentEvent {
-    type: "first_failure" | "opened" | "alert_sent" | "recovered";
+    type: "first_failure" | "opened" | "alert_sent" | "alert_failed" | "recovered";
     at: string;
     message: string;
 }
@@ -37,6 +38,8 @@ export interface IncidentDetail extends Incident {
     totalChecks: number;
     /** Newest first; at most 200. */
     checks: IncidentCheck[];
+    /** The alerts sent about this incident, and what became of each. */
+    alerts: Delivery[];
 }
 
 export async function getIncidents(params: { status?: IncidentStatus; apiConfigId?: string; limit?: number } = {}) {
