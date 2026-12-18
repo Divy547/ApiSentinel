@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Edit2, Trash2, Pause, Play } from 'lucide-react';
+import { Plus, Edit2, Trash2, Pause, Play, Upload } from 'lucide-react';
 import MethodBadge from './MethodBadge';
 import StatusBadge from './StatusBadge';
 import AddEditAPIModal from './AddEditAPIModal';
+import ImportModal from './ImportModal';
 import { deleteApiConfig, getConfigsWithStatus, pauseApiConfig, resumeApiConfig } from '@/services/apiConfig';
 import { useSettings } from "@/context/SettingsProvider"; // ✅ NEW
 
@@ -18,6 +19,7 @@ export default function APIManagement() {
     const { settings } = useSettings(); // ✅ NEW (slowThresholdMs)
 
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isImportOpen, setIsImportOpen] = useState(false);
     const [editingAPI, setEditingAPI] = useState<any>(null);
     const [apis, setApis] = useState<any[]>([]);
 
@@ -88,13 +90,22 @@ export default function APIManagement() {
                     <h1 className="text-2xl font-semibold text-gray-900 mb-2">API Management</h1>
                     <p className="text-gray-600">Manage your API configurations</p>
                 </div>
-                <button
-                    onClick={handleAdd}
-                    className="flex items-center gap-2 px-4 py-2 bg-transparent border border-indigo-600 text-indigo-600 rounded-lg hover:bg-indigo-50 transition-colors"
-                >
-                    <Plus className="w-4 h-4" />
-                    Add API
-                </button>
+                <div className="flex items-center gap-3">
+                    <button
+                        onClick={() => setIsImportOpen(true)}
+                        className="flex items-center gap-2 px-4 py-2 bg-transparent border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+                    >
+                        <Upload className="w-4 h-4" />
+                        Import
+                    </button>
+                    <button
+                        onClick={handleAdd}
+                        className="flex items-center gap-2 px-4 py-2 bg-transparent border border-indigo-600 text-indigo-600 rounded-lg hover:bg-indigo-50 transition-colors"
+                    >
+                        <Plus className="w-4 h-4" />
+                        Add API
+                    </button>
+                </div>
             </div>
 
             {/* API Table */}
@@ -266,6 +277,17 @@ export default function APIManagement() {
                         setIsModalOpen(false);
                         setEditingAPI(null);
                         fetchApis();
+                    }}
+                />
+            )}
+
+            {isImportOpen && (
+                <ImportModal
+                    onClose={() => setIsImportOpen(false)}
+                    onImported={(created) => {
+                        setIsImportOpen(false);
+                        fetchApis();
+                        show("success", `Imported ${created} monitor${created === 1 ? "" : "s"}`);
                     }}
                 />
             )}

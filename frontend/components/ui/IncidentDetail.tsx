@@ -18,6 +18,7 @@ const EVENT_LABEL: Record<IncidentEvent["type"], { title: string; dot: string }>
   opened: { title: "Incident opened", dot: "bg-red-500" },
   alert_sent: { title: "Alert sent", dot: "bg-indigo-500" },
   alert_failed: { title: "Alert not delivered", dot: "bg-orange-500" },
+  alert_held: { title: "Alert held back", dot: "bg-gray-400" },
   recovered: { title: "Recovered", dot: "bg-green-500" },
 };
 
@@ -169,7 +170,7 @@ export default function IncidentDetail({ id }: { id: string }) {
               <li key={alert.id} className="py-2 flex items-start justify-between gap-4">
                 <div>
                   <p className="text-sm text-gray-900">
-                    {alert.kind === "incident_opened" ? "Down alert" : alert.kind === "incident_resolved" ? "Recovery alert" : "Test alert"}{" "}
+                    {alert.kind === "incident_opened" ? "Down alert" : alert.kind === "incident_resolved" ? "Recovery alert" : alert.kind === "ssl_expiring" ? "Certificate warning" : "Test alert"}{" "}
                     to {alert.channelName}
                   </p>
                   {alert.error && <p className="text-xs text-gray-500">{alert.error}</p>}

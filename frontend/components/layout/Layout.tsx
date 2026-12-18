@@ -9,7 +9,9 @@ import {
   Database,
   Globe,
   FileText,
+  KeyRound,
   Settings,
+  Wrench,
   LogOut,
 } from "lucide-react";
 import { useState } from "react";
@@ -51,8 +53,10 @@ export default function Layout({
     { name: "APIs", href: "/dashboard/api-management", icon: Database },
     { name: "Incidents", href: "/dashboard/incidents", icon: AlertTriangle },
     { name: "Alerts", href: "/dashboard/alerts", icon: Bell },
+    { name: "Maintenance", href: "/dashboard/maintenance", icon: Wrench },
     { name: "Status page", href: "/dashboard/status-page", icon: Globe },
     { name: "Logs", href: "/dashboard/logs", icon: FileText },
+    { name: "API keys", href: "/dashboard/api-keys", icon: KeyRound },
     { name: "Settings", href: "/dashboard/settings", icon: Settings },
   ];
 
@@ -71,7 +75,7 @@ export default function Layout({
             </div>
 
             {/* Navigation Links */}
-            <div className="flex items-center gap-5">
+            <div className="flex items-center gap-2">
               {navItems.map((item) => {
                 // Nested pages (an incident's detail) keep their section highlighted
                 const isActive =
@@ -84,7 +88,7 @@ export default function Layout({
                   <Link
                     key={item.name}
                     href={item.href}
-                    className={`flex items-center gap-2 px-2 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
+                    className={`flex items-center gap-1.5 px-1.5 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
                       isActive
                         ? "text-indigo-600"
                         : "text-gray-600 hover:text-gray-900"
@@ -95,14 +99,14 @@ export default function Layout({
                   </Link>
                 );
               })}
-              <div className="flex items-center gap-3 pl-6 border-l border-gray-200">
+              <div className="flex items-center gap-3 pl-4 ml-2 border-l border-gray-200">
                 <LiveIndicator />
-                <span className="text-sm text-gray-500 max-w-[12rem] truncate" title={user?.email}>
+                <span className="text-sm text-gray-500 max-w-[7rem] truncate" title={user?.email}>
                   {user?.email}
                 </span>
                 <button
                   onClick={handleLogout}
-                  className="flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors"
+                  className="flex items-center gap-1.5 text-sm font-medium whitespace-nowrap text-gray-600 hover:text-gray-900 transition-colors"
                 >
                   <LogOut className="w-4 h-4" />
                   Log out

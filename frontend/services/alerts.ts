@@ -32,7 +32,7 @@ export type DeliveryStatus = "pending" | "sent" | "failed" | "skipped";
 
 export interface Delivery {
     id: string;
-    kind: "incident_opened" | "incident_resolved" | "test_alert";
+    kind: "incident_opened" | "incident_resolved" | "test_alert" | "ssl_expiring";
     channelType: ChannelType;
     channelName: string;
     incidentId: string | null;

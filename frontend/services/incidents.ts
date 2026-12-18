@@ -18,7 +18,7 @@ export interface Incident {
 }
 
 export interface IncidentEvent {
-    type: "first_failure" | "opened" | "alert_sent" | "alert_failed" | "recovered";
+    type: "first_failure" | "opened" | "alert_sent" | "alert_failed" | "alert_held" | "recovered";
     at: string;
     message: string;
 }

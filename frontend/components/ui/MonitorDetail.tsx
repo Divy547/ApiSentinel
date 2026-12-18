@@ -29,10 +29,22 @@ interface MonitorSummary {
   url: string;
   paused?: boolean;
   intervalMin?: number;
+  /** When the HTTPS certificate expires, as seen on the latest check. */
+  sslExpiresAt?: string;
   latest?: { isUp: boolean; responseTime: number; checkedAt: string } | null;
 }
 
 const RANGES = Object.keys(RANGE_LABEL) as StatsRange[];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const certDaysLeft = (iso: string) => Math.floor((new Date(iso).getTime() - Date.now()) / DAY_MS);
+
+function certificateText(iso: string): string {
+  const days = certDaysLeft(iso);
+  const date = new Date(iso).toLocaleDateString();
+  if (days < 0) return `HTTPS certificate expired on ${date}`;
+  return `HTTPS certificate expires in ${days} day${days === 1 ? "" : "s"} (${date})`;
+}
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -145,6 +157,11 @@ export default function MonitorDetail({ id }: { id: string }) {
             {monitor.paused ? "Paused" : `Checked every ${monitor.intervalMin ?? 5} min`}
             {latest?.checkedAt ? ` · last check ${timeAgo(latest.checkedAt)}` : ""}
           </p>
+          {monitor.sslExpiresAt && (
+            <p className={`text-xs mt-1 ${certDaysLeft(monitor.sslExpiresAt) <= 14 ? "text-amber-700 font-medium" : "text-gray-500"}`}>
+              {certificateText(monitor.sslExpiresAt)}
+            </p>
+          )}
         </div>
 
         <div role="tablist" aria-label="Time range" className="inline-flex rounded-lg border border-gray-200 bg-white p-1">

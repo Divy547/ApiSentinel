@@ -22,6 +22,8 @@ export interface ApiConfigPayload {
     successesToClose?: number;
     /** Whether alerts are sent for this monitor. */
     alertsEnabled?: boolean;
+    /** Warn before the HTTPS certificate expires (default true). */
+    sslWarnings?: boolean;
     /** The channels to use; null means every enabled channel of the account. */
     alertChannelIds?: string[] | null;
     /** Response checks. `{}` clears them. */
@@ -89,4 +91,26 @@ export interface TestRequest {
 /** Runs the request once, without saving anything, and reports what a monitor would conclude. */
 export async function testApi(request: TestRequest): Promise<TestResult> {
     return (await apiClient.post("/api/test", request)).data;
+}
+
+export interface ImportPayload {
+    /** The file's text (JSON or YAML). */
+    source: string;
+    dryRun: boolean;
+    includeUnsafeMethods: boolean;
+    intervalMin: number;
+    baseUrl?: string;
+}
+
+export interface ImportResult {
+    format: "postman" | "openapi";
+    dryRun: boolean;
+    monitors: { id?: string; name: string; method: HttpMethod; url: string }[];
+    skipped: { name: string; reason: string }[];
+    warnings: string[];
+}
+
+/** Creates monitors from a Postman collection or an OpenAPI file; with dryRun only says what it would create. */
+export async function importMonitors(payload: ImportPayload): Promise<ImportResult> {
+    return (await apiClient.post<ImportResult>("/api/configs/import", payload)).data;
 }

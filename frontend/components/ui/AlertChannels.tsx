@@ -31,6 +31,7 @@ const KIND_LABEL: Record<Delivery["kind"], string> = {
   incident_opened: "Down alert",
   incident_resolved: "Recovery alert",
   test_alert: "Test alert",
+  ssl_expiring: "Certificate warning",
 };
 
 const inputClass =

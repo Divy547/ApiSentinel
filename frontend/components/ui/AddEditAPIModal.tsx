@@ -45,6 +45,7 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
 
     // Alerts: by default every enabled channel is used; picking some narrows it.
     const [alertsEnabled, setAlertsEnabled] = useState<boolean>(api?.alertsEnabled ?? true);
+    const [sslWarnings, setSslWarnings] = useState<boolean>(api?.sslWarnings ?? true);
     const [selectedChannels, setSelectedChannels] = useState<string[] | null>(
         Array.isArray(api?.alertChannelIds) ? api.alertChannelIds : null
     );
@@ -167,7 +168,7 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
         const built = buildRequest();
         if (!("request" in built)) return setError(built.error);
 
-        const payload = { ...built.request, name: name.trim(), intervalMin, failuresToOpen, successesToClose, alertsEnabled, alertChannelIds: selectedChannels };
+        const payload = { ...built.request, name: name.trim(), intervalMin, failuresToOpen, successesToClose, alertsEnabled, sslWarnings, alertChannelIds: selectedChannels };
 
         setLoading(true);
         try {
@@ -393,6 +394,19 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
                             ))}
                         </div>
                     </div>
+
+                    {/* Certificate */}
+                    {url.trim().toLowerCase().startsWith("https://") && (
+                        <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                            <input
+                                type="checkbox"
+                                checked={sslWarnings}
+                                onChange={(e) => setSslWarnings(e.target.checked)}
+                                className="rounded border-gray-300"
+                            />
+                            Warn me when the HTTPS certificate is about to expire (14, 7, 3 and 1 days before)
+                        </label>
+                    )}
 
                     {/* Alerts */}
                     <div>
