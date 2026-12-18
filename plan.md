@@ -4,7 +4,7 @@ Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month
 
 **The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
 
-Status: Phase 0 complete (2026-12-18). Phases 1-6 are built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
+Status: Phase 0 complete (2026-12-18). Phases 1-7 are built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
 
 ## Ground rules
 
@@ -140,13 +140,13 @@ Email verification and password reset need email, so they are in Phase 5.
 
 ## Phase 7: Live updates
 
-- [ ] Worker publishes check results and incident changes through Redis
-- [ ] Server-Sent Events endpoint that sends each user only their own events
-- [ ] Connect the browser straight to the API for this stream with a short-lived ticket, since a hosting proxy may cut long connections
-- [ ] Heartbeats, automatic reconnect, and a data refetch after reconnecting
-- [ ] Fall back to polling if the stream is unavailable
+- [x] Worker publishes check results and incident changes through Redis
+- [x] Server-Sent Events endpoint that sends each user only their own events
+- [x] Connect the browser straight to the API for this stream with a short-lived ticket, since a hosting proxy may cut long connections
+- [x] Heartbeats, automatic reconnect, and a data refetch after reconnecting
+- [x] Fall back to polling if the stream is unavailable
 
-**Done when:** a failing API changes on an open dashboard within 2 seconds of the check, without a refresh.
+**Done when:** a failing API changes on an open dashboard within 2 seconds of the check, without a refresh. **Checked in a browser 2026-12-19: the dashboard showed the failed check 0.3 s after it was stored, and the indicator went back to "Live" 4 s after an API restart.** Needs `NEXT_PUBLIC_STREAM_URL` set on Vercel (owner step, `docs/deployment.md`); without it the pages keep polling.
 
 ## Phase 8: Public status page
 

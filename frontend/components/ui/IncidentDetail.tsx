@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import EmptyState from "@/components/ui/EmptyState";
@@ -8,6 +8,7 @@ import DeliveryBadge from "@/components/ui/DeliveryBadge";
 import IncidentStatusBadge from "@/components/ui/IncidentStatusBadge";
 import Skeleton from "@/components/ui/Skeleton";
 import { useSettings } from "@/context/SettingsProvider";
+import { useLive } from "@/context/LiveProvider";
 import { getIncident } from "@/services/incidents";
 import type { IncidentDetail as Detail, IncidentEvent } from "@/services/incidents";
 import { formatDuration } from "@/utils/duration";
@@ -33,11 +34,18 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 export default function IncidentDetail({ id }: { id: string }) {
   const { settings } = useSettings();
+  const { refreshOn } = useLive();
   const [incident, setIncident] = useState<Detail | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [failed, setFailed] = useState(false);
 
   const isOpen = incident?.status === "open";
+  // Which monitor's checks belong to this incident, for the live refresh filter
+  const monitorIdRef = useRef<string | undefined>(undefined);
+  const incidentMonitorId = incident?.apiConfigId;
+  useEffect(() => {
+    monitorIdRef.current = incidentMonitorId;
+  }, [incidentMonitorId]);
   useEffect(() => {
     let cancelled = false;
 
@@ -55,13 +63,15 @@ export default function IncidentDetail({ id }: { id: string }) {
     }
 
     load();
-    // An open incident keeps changing; a closed one does not
-    const timer = isOpen ? setInterval(load, Math.max(5, settings.uiRefreshSec) * 1000) : undefined;
+    // An open incident keeps changing (new checks, alerts, recovery); a closed one does not
+    const stop = isOpen
+      ? refreshOn(load, { pollSec: Math.max(5, settings.uiRefreshSec), monitorId: () => monitorIdRef.current })
+      : undefined;
     return () => {
       cancelled = true;
-      if (timer) clearInterval(timer);
+      stop?.();
     };
-  }, [id, isOpen, settings.uiRefreshSec]);
+  }, [id, isOpen, settings.uiRefreshSec, refreshOn]);
 
   const back = (
     <Link

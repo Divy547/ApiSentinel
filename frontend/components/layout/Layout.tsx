@@ -15,6 +15,7 @@ import { useState } from "react";
 import { useAuth } from "@/context/AuthProvider";
 import { errorMessage } from "@/services/apiClient";
 import { resendVerification } from "@/services/auth";
+import LiveIndicator from "@/components/ui/LiveIndicator";
 
 export default function Layout({
   children,
@@ -93,6 +94,7 @@ export default function Layout({
                 );
               })}
               <div className="flex items-center gap-3 pl-6 border-l border-gray-200">
+                <LiveIndicator />
                 <span className="text-sm text-gray-500 max-w-[12rem] truncate" title={user?.email}>
                   {user?.email}
                 </span>

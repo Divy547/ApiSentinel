@@ -11,6 +11,7 @@ import { getOverview } from "@/services/stats";
 import type { Overview } from "@/services/stats";
 import { formatSlot } from "@/utils/history";
 import { useSettings } from "@/context/SettingsProvider";
+import { useLive } from "@/context/LiveProvider";
 
 import {
     LineChart,
@@ -50,6 +51,7 @@ type UiApiCard = {
 
 export default function Dashboard() {
     const { settings } = useSettings();
+    const { refreshOn } = useLive();
     const { toast, show, close } = useToast();
 
 
@@ -133,7 +135,7 @@ export default function Dashboard() {
 
     // ✅ auto refresh based on settings
     useEffect(() => {
-        let timer: ReturnType<typeof setInterval> | undefined;
+        let stopRefreshing: (() => void) | undefined;
         let cancelled = false;
 
         async function init() {
@@ -145,17 +147,16 @@ export default function Dashboard() {
             }
 
             if (cancelled) return; // unmounted or settings changed while loading
-            timer = setInterval(() => {
-                reloadDashboard();
-            }, settings.uiRefreshSec * 1000);
+            // Refetches when a check or incident event arrives; polls while there is no stream
+            stopRefreshing = refreshOn(reloadDashboard, { pollSec: settings.uiRefreshSec });
         }
 
         init();
         return () => {
             cancelled = true;
-            clearInterval(timer);
+            stopRefreshing?.();
         };
-    }, [reloadDashboard, settings.uiRefreshSec]);
+    }, [reloadDashboard, settings.uiRefreshSec, refreshOn]);
 
     // counts
     const counts = useMemo(() => {

@@ -12,6 +12,7 @@ import Skeleton from "@/components/ui/Skeleton";
 import StatusBadge from "@/components/ui/StatusBadge";
 import UptimeStrip from "@/components/ui/UptimeStrip";
 import { useSettings } from "@/context/SettingsProvider";
+import { useLive } from "@/context/LiveProvider";
 import { getConfigsWithStatus } from "@/services/apiConfig";
 import { getIncidents } from "@/services/incidents";
 import type { Incident } from "@/services/incidents";
@@ -45,6 +46,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 
 export default function MonitorDetail({ id }: { id: string }) {
   const { settings } = useSettings();
+  const { refreshOn } = useLive();
   const [range, setRange] = useState<StatsRange>("24h");
   const [monitor, setMonitor] = useState<MonitorSummary | null>(null);
   const [stats, setStats] = useState<MonitorStats | null>(null);
@@ -78,12 +80,12 @@ export default function MonitorDetail({ id }: { id: string }) {
     }
 
     load();
-    const timer = setInterval(load, Math.max(5, settings.uiRefreshSec) * 1000);
+    const stop = refreshOn(load, { pollSec: Math.max(5, settings.uiRefreshSec), monitorId: id });
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      stop();
     };
-  }, [id, range, settings.uiRefreshSec]);
+  }, [id, range, settings.uiRefreshSec, refreshOn]);
 
   const chartData = useMemo(
     () =>

@@ -8,6 +8,7 @@ import IncidentStatusBadge from "@/components/ui/IncidentStatusBadge";
 import Skeleton from "@/components/ui/Skeleton";
 import Toast from "@/components/ui/Toast";
 import { useSettings } from "@/context/SettingsProvider";
+import { useLive } from "@/context/LiveProvider";
 import { useToast } from "@/hooks/useToast";
 import { getIncidents } from "@/services/incidents";
 import type { Incident, IncidentStatus } from "@/services/incidents";
@@ -23,6 +24,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 
 export default function IncidentList() {
   const { settings } = useSettings();
+  const { refreshOn } = useLive();
   const { toast, show, close } = useToast();
   const [filter, setFilter] = useState<Filter>("all");
   const [incidents, setIncidents] = useState<Incident[] | null>(null);
@@ -41,13 +43,13 @@ export default function IncidentList() {
     }
 
     load();
-    // Open incidents change while the page is open, so refresh like the dashboard does
-    const timer = setInterval(load, Math.max(5, settings.uiRefreshSec) * 1000);
+    // Open incidents change while the page is open: refetch when one opens or closes
+    const stop = refreshOn(load, { pollSec: Math.max(5, settings.uiRefreshSec), kinds: ["incident"] });
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      stop();
     };
-  }, [filter, settings.uiRefreshSec, show]);
+  }, [filter, settings.uiRefreshSec, show, refreshOn]);
 
   return (
     <div className="space-y-6">

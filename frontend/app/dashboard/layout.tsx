@@ -1,5 +1,6 @@
 import Layout from "@/components/layout/Layout";
 import RequireAuth from "@/components/layout/RequireAuth";
+import { LiveProvider } from "@/context/LiveProvider";
 
 export default function DashboardLayout({
   children,
@@ -8,7 +9,9 @@ export default function DashboardLayout({
 }) {
   return (
     <RequireAuth>
-      <Layout>{children}</Layout>
+      <LiveProvider>
+        <Layout>{children}</Layout>
+      </LiveProvider>
     </RequireAuth>
   );
 }

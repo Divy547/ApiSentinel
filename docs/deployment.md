@@ -47,6 +47,7 @@ slot is recorded once), but they only share the work, they do not repeat it.
 
 - Source: this repo, **root directory `frontend`**
 - Environment variable: `BACKEND_URL` = the Render service URL (no trailing slash)
+- Environment variable: `NEXT_PUBLIC_STREAM_URL` = the same Render service URL. The live event stream (Phase 7) cannot go through Vercel's proxy, so the browser opens it on the API directly; `CLIENT_ORIGIN` on the API must contain the Vercel URL (it already must). It is baked in at build time: **redeploy after setting it**. Leave it unset to keep polling.
 - Delete the two old Vercel projects once this one works.
 
 ## Check it
