@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { X, Plus, Trash2 } from "lucide-react";
-import { createApiConfig, INTERVAL_OPTIONS, testApi, updateApiConfig } from "@/services/apiConfig";
+import { createApiConfig, INTERVAL_OPTIONS, testApi, THRESHOLD_OPTIONS, updateApiConfig } from "@/services/apiConfig";
 import type { TestRequest, TestResult } from "@/services/apiConfig";
 import { errorMessage } from "@/services/apiClient";
 import { formToRules, rulesToForm } from "@/utils/rulesForm";
@@ -29,6 +29,8 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
     const [method, setMethod] = useState(api?.method || "GET");
     const [url, setUrl] = useState(api?.url || "");
     const [intervalMin, setIntervalMin] = useState<number>(api?.intervalMin || 5);
+    const [failuresToOpen, setFailuresToOpen] = useState<number>(api?.failuresToOpen || 3);
+    const [successesToClose, setSuccessesToClose] = useState<number>(api?.successesToClose || 2);
     const [headers, setHeaders] = useState<{ key: string; value: string }[]>(
         toPairs(api?.headers)
     );
@@ -123,7 +125,7 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
         const built = buildRequest();
         if (!("request" in built)) return setError(built.error);
 
-        const payload = { ...built.request, name: name.trim(), intervalMin };
+        const payload = { ...built.request, name: name.trim(), intervalMin, failuresToOpen, successesToClose };
 
         setLoading(true);
         try {
@@ -196,6 +198,42 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
                                 </option>
                             ))}
                         </select>
+                    </div>
+
+                    {/* Incident thresholds */}
+                    <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Open an incident after
+                            </label>
+                            <select
+                                value={failuresToOpen}
+                                onChange={(e) => setFailuresToOpen(Number(e.target.value))}
+                                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors"
+                            >
+                                {THRESHOLD_OPTIONS.map((n) => (
+                                    <option key={n} value={n}>
+                                        {n === 1 ? "1 failed check" : `${n} failed checks in a row`}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Close it after
+                            </label>
+                            <select
+                                value={successesToClose}
+                                onChange={(e) => setSuccessesToClose(Number(e.target.value))}
+                                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors"
+                            >
+                                {THRESHOLD_OPTIONS.map((n) => (
+                                    <option key={n} value={n}>
+                                        {n === 1 ? "1 good check" : `${n} good checks in a row`}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                     </div>
 
                     {/* Method and URL */}

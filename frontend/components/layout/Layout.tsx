@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
+  AlertTriangle,
   Database,
   FileText,
   Settings,
@@ -28,6 +29,7 @@ export default function Layout({
   const navItems = [
     { name: "Dashboard", href: "/dashboard", icon: Activity },
     { name: "APIs", href: "/dashboard/api-management", icon: Database },
+    { name: "Incidents", href: "/dashboard/incidents", icon: AlertTriangle },
     { name: "Logs", href: "/dashboard/logs", icon: FileText },
     { name: "Settings", href: "/dashboard/settings", icon: Settings },
   ];
@@ -49,7 +51,11 @@ export default function Layout({
             {/* Navigation Links */}
             <div className="flex items-center gap-8">
               {navItems.map((item) => {
-                const isActive = pathname === item.href;
+                // Nested pages (an incident's detail) keep their section highlighted
+                const isActive =
+                  item.href === "/dashboard"
+                    ? pathname === item.href
+                    : pathname.startsWith(item.href);
                 const Icon = item.icon;
 
                 return (

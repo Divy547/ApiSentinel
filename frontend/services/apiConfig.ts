@@ -16,11 +16,16 @@ export interface ApiConfigPayload {
     body?: any;
     /** Minutes between checks: 1, 5, 15 or 30. */
     intervalMin?: number;
+    /** Failed checks in a row that open an incident (1 to 10, default 3). */
+    failuresToOpen?: number;
+    /** Good checks in a row that close it again (1 to 10, default 2). */
+    successesToClose?: number;
     /** Response checks. `{}` clears them. */
     rules?: RulesPayload;
 }
 
 export const INTERVAL_OPTIONS = [1, 5, 15, 30] as const;
+export const THRESHOLD_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 export async function createApiConfig(payload: ApiConfigPayload) {
     return (await apiClient.post("/api/configs", payload)).data;
