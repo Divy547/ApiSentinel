@@ -7,6 +7,7 @@ import settingsRoute from "./routes/settings.route.js";
 import incidentRoutes from "./routes/incident.route.js";
 import alertRoutes from "./routes/alert.route.js";
 import statsRoutes from "./routes/stats.route.js";
+import eventsRoutes from "./routes/events.route.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -62,6 +63,8 @@ export function createApp(options: AppOptions = {}): Application {
   app.use("/api/incidents", requireAuth, incidentRoutes);
   app.use("/api/alerts", requireAuth, alertRoutes);
   app.use("/api/stats", requireAuth, statsRoutes);
+  // Live updates: the ticket route checks the session itself; the stream is opened with a ticket.
+  app.use("/api/events", eventsRoutes);
   app.use(errorHandler);
 
   return app;

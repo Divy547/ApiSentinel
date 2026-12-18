@@ -12,6 +12,8 @@ import { ensureLogRetention } from './services/retention.service.js';
 import { logRetentionDays } from './config/retention.js';
 import { setActiveNotificationQueue, sweepNotifications } from './services/notification.service.js';
 import { MonitorScheduler, setActiveScheduler } from './services/scheduler.service.js';
+import { LiveEventBus, setActiveLiveEventBus } from './services/liveEvents.service.js';
+import { SseHub, setActiveSseHub } from './services/sseHub.js';
 
 const RECONCILE_EVERY_MS = 5 * 60 * 1000;
 const NOTIFICATION_SWEEP_EVERY_MS = 60 * 1000;
@@ -37,6 +39,11 @@ export async function startRuntime(env: Env): Promise<Runtime> {
   // Alerts have a queue of their own, so a slow email provider never delays a check.
   const notificationQueue = createNotificationQueue(queueConnection, env.QUEUE_PREFIX);
   setActiveNotificationQueue(notificationQueue);
+
+  // Live updates: the worker publishes through this, and the API forwards them to browsers.
+  const liveBus = new LiveEventBus(env.REDIS_URL, env.QUEUE_PREFIX);
+  setActiveLiveEventBus(liveBus);
+  let hub: SseHub | undefined;
 
   let server: Server | undefined;
   let worker: ReturnType<typeof createMonitorWorker> | undefined;
@@ -109,6 +116,16 @@ export async function startRuntime(env: Env): Promise<Runtime> {
   }
 
   if (env.RUN_API) {
+    hub = new SseHub();
+    setActiveSseHub(hub);
+    const activeHub = hub;
+    // A Redis problem must not stop the API: without the subscription the pages simply poll.
+    liveBus
+      .subscribe(
+        (event) => activeHub.publish(event),
+        () => activeHub.resyncAll()
+      )
+      .catch((err) => console.error('Live updates unavailable:', err instanceof Error ? err.message : err));
     app.set('trust proxy', env.TRUST_PROXY);
     await new Promise<void>((resolve) => {
       server = app.listen(env.PORT, () => {
@@ -125,6 +142,8 @@ export async function startRuntime(env: Env): Promise<Runtime> {
         if (reconcileTimer) clearInterval(reconcileTimer);
         if (sweepTimer) clearInterval(sweepTimer);
         if (rollupTimer) clearInterval(rollupTimer);
+        // Event streams stay open for as long as the browser likes, so they would hold up close().
+        hub?.closeAll();
         if (server) {
           server.closeIdleConnections();
           await new Promise<void>((resolve) => server!.close(() => resolve()));
@@ -137,6 +156,9 @@ export async function startRuntime(env: Env): Promise<Runtime> {
         await notificationQueue.close();
         setActiveScheduler(null);
         setActiveNotificationQueue(null);
+        setActiveLiveEventBus(null);
+        setActiveSseHub(null);
+        await liveBus.close();
         queueConnection.disconnect();
         workerConnection?.disconnect();
         await mongoose.disconnect();

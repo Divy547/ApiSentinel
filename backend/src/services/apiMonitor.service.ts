@@ -5,6 +5,7 @@ import { decryptHeaders } from "./configSecrets.js";
 import { evaluateRules } from "./checkRules.js";
 import { evaluateIncident } from "./incident.service.js";
 import { dispatchIncidentAlerts } from "./notification.service.js";
+import { publishLiveEvent } from "./liveEvents.service.js";
 import type { Rules, RuleFailure } from "./checkRules.js";
 
 export { isUpStatus } from "./checkRules.js";
@@ -63,6 +64,7 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
     failures = evaluation.failures;
     error = error ?? failures[0]?.message ?? null;
   }
+  const checkedAt = new Date();
   try {
     await ApiMonitorLogModel.create({
       apiConfigId: config._id,
@@ -71,7 +73,7 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
       responseTime,
       error,
       failures,
-      checkedAt: new Date(),
+      checkedAt,
       slot,
     });
   } catch (err: any) {
@@ -83,6 +85,17 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
     }
     throw err;
   }
+  // Tell open dashboards right away; the incident check below can take a moment longer.
+  publishLiveEvent({
+    type: "check",
+    userId: String(config.userId),
+    apiConfigId: String(config._id),
+    isUp,
+    statusCode,
+    responseTime,
+    error,
+    checkedAt: checkedAt.toISOString(),
+  });
   await evaluateAndAlert(config);
   return { status: "recorded", isUp, statusCode, responseTime };
 }
@@ -95,6 +108,13 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
 async function evaluateAndAlert(config: Parameters<typeof evaluateIncident>[0]) {
   const change = await evaluateIncident(config);
   if (change.action === "none") return;
+  publishLiveEvent({
+    type: "incident",
+    userId: String(config.userId),
+    apiConfigId: String(config._id),
+    incidentId: change.incidentId,
+    action: change.action,
+  });
   try {
     await dispatchIncidentAlerts(change.incidentId, change.action === "opened" ? "incident_opened" : "incident_resolved");
   } catch (err) {
