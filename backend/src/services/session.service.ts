@@ -10,6 +10,7 @@ const RENEW_BELOW_MS = SESSION_TTL_MS / 2;
 export interface AuthContext {
   userId: string;
   email: string;
+  emailVerified: boolean;
   csrfToken: string;
   sessionId: string;
 }
@@ -35,7 +36,7 @@ export async function resolveSession(token: unknown): Promise<AuthContext | null
   // The TTL index removes expired sessions only about once a minute, so check here too.
   if (session.expiresAt.getTime() <= Date.now()) return null;
 
-  const user = await UserModel.findById(session.userId).select('email');
+  const user = await UserModel.findById(session.userId).select('email emailVerifiedAt');
   if (!user) {
     await session.deleteOne();
     return null;
@@ -49,9 +50,15 @@ export async function resolveSession(token: unknown): Promise<AuthContext | null
   return {
     userId: user.id,
     email: user.email,
+    emailVerified: Boolean(user.emailVerifiedAt),
     csrfToken: session.csrfToken,
     sessionId: session.id,
   };
+}
+
+/** Ends every session of an account, for example after its password was reset. */
+export async function deleteAllSessions(userId: string): Promise<void> {
+  await SessionModel.deleteMany({ userId });
 }
 
 export async function deleteSession(token: unknown): Promise<void> {

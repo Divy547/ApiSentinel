@@ -22,6 +22,7 @@ These steps use dashboards, so they are done by hand. The values below are what 
 | `CLIENT_ORIGIN` | the frontend's URL, for example `https://apisentinel.vercel.app` (no path) |
 | `TRUST_PROXY` | `2` (Vercel's rewrite plus Render's proxy), so rate limits see the real client address |
 | `MAX_MONITORS_PER_USER` | `10` |
+| `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM` | email for verification, password reset and alerts: see [alerts.md](alerts.md). Without them the site works but sends no email |
 
 Do **not** set `ALLOW_PRIVATE_TARGETS` in production.
 

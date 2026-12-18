@@ -2,6 +2,7 @@ import type { Queue } from 'bullmq';
 import { DEFAULT_INTERVAL_MIN, ApiConfigModel } from '../models/apiConfig.models.js';
 import { CHECK_JOB_OPTIONS } from '../queue/monitorQueue.js';
 import type { CheckJobData } from '../queue/monitorQueue.js';
+import { withTimeout } from '../utils/withTimeout.js';
 
 const SCHEDULER_PREFIX = 'monitor:';
 const MINUTE_MS = 60_000;
@@ -85,18 +86,6 @@ export function setActiveScheduler(scheduler: MonitorScheduler | null) {
   active = scheduler;
 }
 
-async function withTimeout<T>(work: Promise<T>): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Redis did not answer in time')), REDIS_CALL_TIMEOUT_MS);
-  });
-  try {
-    return await Promise.race([work, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /**
  * Applies a monitor change to the schedule. A Redis problem must not fail the request: the
  * change is already saved in MongoDB, and the worker's periodic reconcile repairs the schedule.
@@ -104,7 +93,7 @@ async function withTimeout<T>(work: Promise<T>): Promise<T> {
 export async function syncMonitorSchedule(config: ScheduleSource): Promise<void> {
   if (!active) return;
   try {
-    await withTimeout(active.upsert(config));
+    await withTimeout(active.upsert(config), REDIS_CALL_TIMEOUT_MS, 'Redis did not answer in time');
   } catch (err) {
     console.warn('Could not update the check schedule; the worker will repair it:', err instanceof Error ? err.message : err);
   }
@@ -113,7 +102,7 @@ export async function syncMonitorSchedule(config: ScheduleSource): Promise<void>
 export async function removeMonitorSchedule(configId: string): Promise<void> {
   if (!active) return;
   try {
-    await withTimeout(active.remove(configId));
+    await withTimeout(active.remove(configId), REDIS_CALL_TIMEOUT_MS, 'Redis did not answer in time');
   } catch (err) {
     console.warn('Could not remove the check schedule; the worker will repair it:', err instanceof Error ? err.message : err);
   }

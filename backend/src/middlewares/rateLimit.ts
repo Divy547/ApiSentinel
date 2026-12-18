@@ -16,6 +16,17 @@ export const apiRateLimiter = rateLimit({
     }
 });
 
+/** "Send test alert" buttons: each one sends real messages to real services. */
+export const testAlertLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req: Request) => req.auth?.userId ?? req.ip ?? "unknown",
+    validate: { keyGeneratorIpFallback: false },
+    message: { message: 'Too many test alerts. Please slow down.' }
+});
+
 export interface AuthLimits {
   /** Sign-ups per IP per hour. */
   signupPerHour: number;
@@ -23,6 +34,14 @@ export interface AuthLimits {
   loginPerIp: number;
   /** Failed-or-not login attempts per email per 15 minutes. */
   loginPerEmail: number;
+  /** Password reset requests per IP per hour. */
+  forgotPerIp?: number;
+  /** Password reset requests per email address per hour. */
+  forgotPerEmail?: number;
+  /** Attempts to use an emailed token (verify or reset) per IP per 15 minutes. */
+  tokenPerIp?: number;
+  /** "Send the verification email again" requests per account per hour. */
+  resendPerHour?: number;
 }
 
 export const DEFAULT_AUTH_LIMITS: AuthLimits = {
@@ -48,6 +67,42 @@ export function createAuthLimiters(limits: AuthLimits = DEFAULT_AUTH_LIMITS) {
       standardHeaders: true,
       legacyHeaders: false,
       message: tooMany,
+    }),
+    forgotByIp: rateLimit({
+      windowMs: 60 * 60 * 1000,
+      limit: limits.forgotPerIp ?? 10,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: tooMany,
+    }),
+    // Stops one inbox being flooded with reset emails from many addresses.
+    forgotByEmail: rateLimit({
+      windowMs: 60 * 60 * 1000,
+      limit: limits.forgotPerEmail ?? 3,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: tooMany,
+      keyGenerator: (req: Request) => {
+        const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+        return email || req.ip || 'unknown';
+      },
+      validate: { keyGeneratorIpFallback: false },
+    }),
+    tokenByIp: rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: limits.tokenPerIp ?? 30,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: tooMany,
+    }),
+    resend: rateLimit({
+      windowMs: 60 * 60 * 1000,
+      limit: limits.resendPerHour ?? 5,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: tooMany,
+      keyGenerator: (req: Request) => req.auth?.userId ?? req.ip ?? 'unknown',
+      validate: { keyGeneratorIpFallback: false },
     }),
     // Stops one account being guessed at from many addresses.
     loginByEmail: rateLimit({

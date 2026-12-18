@@ -89,6 +89,10 @@ const ApiConfigSchema = new Schema(
     // Consecutive failed checks that open an incident, and good ones that close it.
     failuresToOpen: thresholdField(DEFAULT_FAILURES_TO_OPEN),
     successesToClose: thresholdField(DEFAULT_SUCCESSES_TO_CLOSE),
+    // Alerts for this monitor. By default every enabled channel of the account gets them;
+    // `alertChannelIds`, when set, narrows that to the listed channels.
+    alertsEnabled: { type: Boolean, default: true },
+    alertChannelIds: { type: [Schema.Types.ObjectId], default: undefined },
     // A paused monitor keeps its history but is not checked.
     paused: {
       type: Boolean,

@@ -4,6 +4,7 @@ import { executeApiTest } from "./apiExecuter.js";
 import { decryptHeaders } from "./configSecrets.js";
 import { evaluateRules } from "./checkRules.js";
 import { evaluateIncident } from "./incident.service.js";
+import { dispatchIncidentAlerts } from "./notification.service.js";
 import type { Rules, RuleFailure } from "./checkRules.js";
 
 export { isUpStatus } from "./checkRules.js";
@@ -77,11 +78,26 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
     if (err?.code === 11000) {
       // A retry of a check that was already saved. The earlier attempt may have died before
       // it looked at incidents, so do that now: it is safe to repeat.
-      await evaluateIncident(config);
+      await evaluateAndAlert(config);
       return { status: "duplicate" };
     }
     throw err;
   }
-  await evaluateIncident(config);
+  await evaluateAndAlert(config);
   return { status: "recorded", isUp, statusCode, responseTime };
+}
+
+/**
+ * Opens or closes the monitor's incident and queues the matching alerts. A failure to queue
+ * the alerts is logged and not thrown: the incident is already saved, so a retry of this job
+ * would find nothing to do, and the notification sweeper creates any alert that is missing.
+ */
+async function evaluateAndAlert(config: Parameters<typeof evaluateIncident>[0]) {
+  const change = await evaluateIncident(config);
+  if (change.action === "none") return;
+  try {
+    await dispatchIncidentAlerts(change.incidentId, change.action === "opened" ? "incident_opened" : "incident_resolved");
+  } catch (err) {
+    console.error("Could not queue alerts for an incident; the sweeper will retry:", err instanceof Error ? err.message : err);
+  }
 }

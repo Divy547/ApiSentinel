@@ -7,10 +7,13 @@ import { maxMonitorsPerUser } from '../config/limits.js';
 import { prepareHeadersForSave, serializeConfig } from '../services/configSecrets.js';
 import { parseRules } from '../validation/rules.js';
 import { removeMonitorSchedule, syncMonitorSchedule } from '../services/scheduler.service.js';
+import { AlertChannelModel } from '../models/alertChannel.model.js';
+import { MAX_CHANNELS_PER_USER } from '../config/notifyConfig.js';
+import { channelsForMonitor, sendTestAlerts } from '../services/notification.service.js';
 
 // Only these fields can be set by a client. Anything else, above all userId, is ignored.
 // `headers` and `rules` are validated separately in readEditable.
-const EDITABLE_FIELDS = ['name', 'method', 'url', 'queryParams', 'body', 'timeOutMs', 'intervalMin', 'failuresToOpen', 'successesToClose'] as const;
+const EDITABLE_FIELDS = ['name', 'method', 'url', 'queryParams', 'body', 'timeOutMs', 'intervalMin', 'failuresToOpen', 'successesToClose', 'alertsEnabled'] as const;
 
 type Editable = { ok: true; fields: Record<string, unknown> } | { ok: false; message: string };
 
@@ -38,6 +41,27 @@ function readEditable(source: unknown, configId: string, existing?: { headers?: 
   return { ok: true, fields };
 }
 
+type AlertChannelsResult = { ok: true; ids: Types.ObjectId[] | null } | { ok: false; message: string };
+
+/**
+ * `alertChannelIds` from a request: a list of the account's own channels, or null for "all
+ * enabled channels". Another account's channel id is refused like one that does not exist.
+ */
+async function readAlertChannelIds(userId: string, input: unknown): Promise<AlertChannelsResult> {
+  if (input === null) return { ok: true, ids: null };
+  if (!Array.isArray(input) || input.length > MAX_CHANNELS_PER_USER) {
+    return { ok: false, message: 'alertChannelIds must be a list of channel ids, or null for all channels' };
+  }
+  if (!input.every((id) => typeof id === 'string' && Types.ObjectId.isValid(id))) {
+    return { ok: false, message: 'alertChannelIds has an invalid id' };
+  }
+  const ids = [...new Set(input as string[])].map((id) => new Types.ObjectId(id));
+  if ((await AlertChannelModel.countDocuments({ _id: { $in: ids }, userId })) !== ids.length) {
+    return { ok: false, message: 'alertChannelIds has a channel that does not exist' };
+  }
+  return { ok: true, ids };
+}
+
 export async function createApiConfig(req: Request, res: Response) {
   const userId = req.auth!.userId;
   const limit = maxMonitorsPerUser();
@@ -48,6 +72,11 @@ export async function createApiConfig(req: Request, res: Response) {
   const _id = new Types.ObjectId();
   const editable = readEditable(req.body, String(_id));
   if (!editable.ok) return res.status(400).json({ message: editable.message });
+  if (req.body?.alertChannelIds !== undefined) {
+    const channels = await readAlertChannelIds(userId, req.body.alertChannelIds);
+    if (!channels.ok) return res.status(400).json({ message: channels.message });
+    if (channels.ids) editable.fields.alertChannelIds = channels.ids;
+  }
   const config = await ApiConfigModel.create({ ...editable.fields, _id, userId });
   await syncMonitorSchedule(config);
   res.status(201).json(serializeConfig(config));
@@ -96,7 +125,15 @@ export async function updateApiConfig(req: Request, res: Response) {
   const editable = readEditable(req.body, String(existing._id), existing);
   if (!editable.ok) return res.status(400).json({ message: editable.message });
 
-  const updated = await ApiConfigModel.findOneAndUpdate(scope, editable.fields, { new: true, runValidators: true });
+  let update: Record<string, unknown> = { $set: editable.fields };
+  if (req.body?.alertChannelIds !== undefined) {
+    const channels = await readAlertChannelIds(req.auth!.userId, req.body.alertChannelIds);
+    if (!channels.ok) return res.status(400).json({ message: channels.message });
+    update = channels.ids
+      ? { $set: { ...editable.fields, alertChannelIds: channels.ids } }
+      : { $set: editable.fields, $unset: { alertChannelIds: 1 } };
+  }
+  const updated = await ApiConfigModel.findOneAndUpdate(scope, update, { new: true, runValidators: true });
   if (!updated) return res.status(404).json({ message: "Config not found" });
   await syncMonitorSchedule(updated);
   res.json(serializeConfig(updated));
@@ -109,6 +146,17 @@ export async function deleteApiConfig(req: Request, res: Response) {
   await ApiMonitorLogModel.deleteMany({ apiConfigId: deleted._id });
   await IncidentModel.deleteMany({ apiConfigId: deleted._id });
   res.json({ message: "Deleted", id: req.params.id });
+}
+
+/** POST /api/configs/:id/test-alert: sends a test message to every channel this monitor's alerts use. */
+export async function testMonitorAlert(req: Request, res: Response) {
+  const config = await ApiConfigModel.findOne({ _id: req.params.id, userId: req.auth!.userId });
+  if (!config) return res.status(404).json({ message: "Config not found" });
+  const channels = await channelsForMonitor(req.auth!.userId, config);
+  if (channels.length === 0) {
+    return res.status(400).json({ message: "This monitor has no alert channel turned on" });
+  }
+  res.json({ results: await sendTestAlerts(req.auth!.userId, channels, config._id) });
 }
 
 /** Pausing keeps the monitor and its history, and stops the checks. */

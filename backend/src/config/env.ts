@@ -27,7 +27,10 @@ const flag = (name: string) =>
     .default('true')
     .transform((v) => v === 'true');
 
+const EMAIL_PROVIDERS = ['brevo', 'resend', 'log', 'none'] as const;
+
 const schema = z.object({
+  NODE_ENV: z.string().optional(),
   MONGO_URI: mongoUri,
   REDIS_URL: redisUrl,
   // Encrypts saved header values. Losing it makes them unreadable, so keep a copy somewhere safe.
@@ -63,6 +66,22 @@ const schema = z.object({
     .int()
     .min(1)
     .default(10),
+  // Where verification, reset and alert emails go. `log` prints them to the console (local
+  // development only: the links in them are credentials); `none` sends nothing.
+  // Unset means `log` outside production and `none` in production.
+  EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS, { error: `EMAIL_PROVIDER must be one of: ${EMAIL_PROVIDERS.join(', ')}` }).optional(),
+  EMAIL_API_KEY: z.string().trim().min(1).optional(),
+  // The sender address, which the provider must have verified, for example alerts@example.com
+  EMAIL_FROM: z.string().pipe(z.string().trim().pipe(z.email({ error: 'EMAIL_FROM must be an email address' }))).optional(),
+  EMAIL_FROM_NAME: z.string().trim().min(1).default('API Sentinel'),
+  // Alert emails one account may be sent in 24 hours, so one account cannot use up the provider's free quota.
+  MAX_ALERT_EMAILS_PER_USER_PER_DAY: z.coerce
+    .number({ error: 'MAX_ALERT_EMAILS_PER_USER_PER_DAY must be a number' })
+    .int()
+    .min(0)
+    .default(20),
+  // Public address of the frontend, used in links inside emails. Defaults to the first CLIENT_ORIGIN.
+  APP_URL: z.string().trim().url({ error: 'APP_URL must be a full URL such as https://app.example.com' }).optional(),
   ALLOW_PRIVATE_TARGETS: z
     .enum(['true', 'false'], { error: 'ALLOW_PRIVATE_TARGETS must be "true" or "false"' })
     .default('false')
@@ -71,9 +90,18 @@ const schema = z.object({
 
 export type Env = z.infer<typeof schema>;
 
-const REFINED = schema.refine((e) => e.RUN_API || e.RUN_WORKER, {
-  error: 'RUN_API and RUN_WORKER cannot both be false: the process would do nothing',
-});
+const REFINED = schema
+  .refine((e) => e.RUN_API || e.RUN_WORKER, {
+    error: 'RUN_API and RUN_WORKER cannot both be false: the process would do nothing',
+  })
+  .refine((e) => !(e.NODE_ENV === 'production' && e.EMAIL_PROVIDER === 'log'), {
+    error: 'EMAIL_PROVIDER=log is for local development only: the emails it prints hold login links',
+    path: ['EMAIL_PROVIDER'],
+  })
+  .refine((e) => !['brevo', 'resend'].includes(e.EMAIL_PROVIDER ?? '') || (e.EMAIL_API_KEY && e.EMAIL_FROM), {
+    error: 'EMAIL_PROVIDER brevo or resend needs EMAIL_API_KEY and EMAIL_FROM',
+    path: ['EMAIL_API_KEY'],
+  });
 
 export class EnvError extends Error {}
 

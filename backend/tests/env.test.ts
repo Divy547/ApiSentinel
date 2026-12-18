@@ -19,6 +19,30 @@ describe('loadEnv', () => {
       ALLOW_PRIVATE_TARGETS: false,
       TRUST_PROXY: 0,
       MAX_MONITORS_PER_USER: 10,
+      EMAIL_FROM_NAME: 'API Sentinel',
+      MAX_ALERT_EMAILS_PER_USER_PER_DAY: 20,
+    });
+  });
+
+  describe('email settings', () => {
+    it('accepts brevo with a key and a sender', () => {
+      const env = loadEnv({ ...valid, EMAIL_PROVIDER: 'brevo', EMAIL_API_KEY: 'k', EMAIL_FROM: 'alerts@example.com' });
+      expect(env.EMAIL_PROVIDER).toBe('brevo');
+    });
+
+    it('requires a key and a sender for brevo and resend', () => {
+      expect(() => loadEnv({ ...valid, EMAIL_PROVIDER: 'brevo' })).toThrow(/needs EMAIL_API_KEY and EMAIL_FROM/);
+      expect(() => loadEnv({ ...valid, EMAIL_PROVIDER: 'resend', EMAIL_API_KEY: 'k' })).toThrow(/needs EMAIL_API_KEY and EMAIL_FROM/);
+    });
+
+    it('refuses the console provider in production, where its emails would leak login links into logs', () => {
+      expect(() => loadEnv({ ...valid, NODE_ENV: 'production', EMAIL_PROVIDER: 'log' })).toThrow(/local development only/);
+      expect(() => loadEnv({ ...valid, EMAIL_PROVIDER: 'log' })).not.toThrow();
+    });
+
+    it('rejects an unknown provider and a bad sender address', () => {
+      expect(() => loadEnv({ ...valid, EMAIL_PROVIDER: 'smtp' })).toThrow(/EMAIL_PROVIDER must be one of/);
+      expect(() => loadEnv({ ...valid, EMAIL_PROVIDER: 'none', EMAIL_FROM: 'nope' })).toThrow(/EMAIL_FROM/);
     });
   });
 

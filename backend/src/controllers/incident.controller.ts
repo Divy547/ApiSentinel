@@ -3,6 +3,8 @@ import { Types } from 'mongoose';
 import { ApiConfigModel } from '../models/apiConfig.models.js';
 import { ApiMonitorLogModel } from '../models/apiMonitorLog.model.js';
 import { IncidentModel, INCIDENT_STATUSES } from '../models/incident.model.js';
+import { DeliveryModel } from '../models/delivery.model.js';
+import { serializeDelivery } from './alert.controller.js';
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -87,10 +89,11 @@ export async function getIncident(req: Request, res: Response) {
     apiConfigId: incident.apiConfigId,
     checkedAt: { $gte: incident.startedAt, ...(incident.resolvedAt ? { $lte: incident.resolvedAt } : {}) },
   };
-  const [checks, failedChecks, totalChecks] = await Promise.all([
+  const [checks, failedChecks, totalChecks, deliveries] = await Promise.all([
     ApiMonitorLogModel.find(window, { apiConfigId: 0, slot: 0 }).sort({ checkedAt: -1 }).limit(MAX_CHECKS).lean(),
     ApiMonitorLogModel.countDocuments({ ...window, isUp: false }),
     ApiMonitorLogModel.countDocuments(window),
+    DeliveryModel.find({ incidentId: incident._id, userId: req.auth!.userId }, { payload: 0 }).sort({ createdAt: 1, _id: 1 }).lean(),
   ]);
 
   res.json({
@@ -99,5 +102,7 @@ export async function getIncident(req: Request, res: Response) {
     failedChecks,
     totalChecks,
     checks,
+    // What was sent about this incident, and what became of each message
+    alerts: deliveries.map(serializeDelivery),
   });
 }
