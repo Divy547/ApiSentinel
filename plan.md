@@ -4,7 +4,7 @@ Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month
 
 **The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
 
-Status: Phase 0 complete (2026-12-18). Next: Phase 1. Prices and limits were checked on 2026-12-18.
+Status: Phase 0 complete (2026-12-18). Phase 1 code is done; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
 
 ## Ground rules
 
@@ -50,17 +50,17 @@ Status: Phase 0 complete (2026-12-18). Next: Phase 1. Prices and limits were che
 
 ## Phase 1: Accounts and login
 
-- [ ] `User` and `Session` models; passwords hashed with Argon2id
-- [ ] Sign up, log in, log out, and current-user endpoints
-- [ ] Sessions in an httpOnly cookie. Proxy API calls through Next.js rewrites so the cookie is first-party; the frontend and backend will be on different domains
-- [ ] CSRF protection, and rate limits on login and sign-up
-- [ ] Add an owner to monitors and settings; scope every query to the logged-in user
-- [ ] Require login on `/api/test` too
-- [ ] Limit monitors per user (suggested: 10)
-- [ ] Migrate existing Atlas data to your account (backup and approval first)
-- [ ] Plain login and sign-up pages; protect `/dashboard`
-- [ ] Optional: GitHub login
-- [ ] Tests proving user A cannot read, change or delete user B's data
+- [x] `User` and `Session` models; passwords hashed with Argon2id
+- [x] Sign up, log in, log out, and current-user endpoints
+- [x] Sessions in an httpOnly cookie. Proxy API calls through Next.js rewrites so the cookie is first-party; the frontend and backend will be on different domains
+- [x] CSRF protection, and rate limits on login and sign-up
+- [x] Add an owner to monitors and settings; scope every query to the logged-in user
+- [x] Require login on `/api/test` too
+- [x] Limit monitors per user (suggested: 10)
+- [ ] Migrate existing Atlas data to your account (backup and approval first). The script is written and tested (`bun run migrate:assign-owner`, dry run by default, see `docs/deployment.md`); it has not been run against Atlas
+- [x] Plain login and sign-up pages; protect `/dashboard`
+- [ ] Optional: GitHub login (skipped for now)
+- [x] Tests proving user A cannot read, change or delete user B's data
 
 Deploy only after the tasks above, so the backend is never public without login:
 

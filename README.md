@@ -29,6 +29,8 @@ bun install
 bun run dev
 ```
 
+Open http://localhost:3000 and sign up. Every monitor belongs to an account. The frontend forwards `/api/*` to the backend (`BACKEND_URL`), so the session cookie stays first-party. See `docs/deployment.md` for hosting.
+
 The backend refuses to start, and lists every problem, if an environment variable is missing or invalid. See `backend/.env.example` for what each one does.
 
 `GET /health` on the backend returns `{ "status": "ok", "db": "up" }`.
