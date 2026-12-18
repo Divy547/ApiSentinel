@@ -36,6 +36,8 @@ services:
       PORT: "3000"
       MONGO_URI: mongodb://mongo:27017/apisentinel
       REDIS_URL: redis://redis:6379
+      # A fixed key for this local demo only. Real deployments generate their own.
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-bG9jYWwtZGV2LWtleS1ub3QtZm9yLXByb2R1Y3Rpb24=}
       CLIENT_ORIGIN: http://localhost:3000
       RUN_API: "true"
       RUN_WORKER: "false"
@@ -53,6 +55,7 @@ services:
     environment:
       MONGO_URI: mongodb://mongo:27017/apisentinel
       REDIS_URL: redis://redis:6379
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-bG9jYWwtZGV2LWtleS1ub3QtZm9yLXByb2R1Y3Rpb24=}
       RUN_API: "false"
       RUN_WORKER: "true"
       NODE_ENV: development

@@ -40,6 +40,7 @@
     "typecheck": "tsc -p tsconfig.build.json --noEmit && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "migrate:assign-owner": "bun scripts/assignOwner.ts"
+    "migrate:assign-owner": "bun scripts/assignOwner.ts",
+    "migrate:encrypt-headers": "bun scripts/encryptHeaders.ts"
   }
 }

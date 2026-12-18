@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { EnvError, loadEnv } from '../src/config/env.js';
 
-const valid = { MONGO_URI: 'mongodb://localhost:27017/apisentinel', REDIS_URL: 'redis://localhost:6379' };
+const KEY = 'dGVzdC1rZXktZm9yLXRlc3RzLW9ubHktMzItYnl0ZXM=';
+const valid = { MONGO_URI: 'mongodb://localhost:27017/apisentinel', REDIS_URL: 'redis://localhost:6379', ENCRYPTION_KEY: KEY };
 
 describe('loadEnv', () => {
   it('applies defaults when only MONGO_URI is set', () => {
     expect(loadEnv(valid)).toEqual({
       MONGO_URI: valid.MONGO_URI,
       REDIS_URL: valid.REDIS_URL,
+      ENCRYPTION_KEY: KEY,
       RUN_API: true,
       RUN_WORKER: true,
       WORKER_CONCURRENCY: 5,
@@ -54,6 +56,15 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ MONGO_URI: valid.MONGO_URI })).toThrow(/REDIS_URL is required/);
     expect(() => loadEnv({ ...valid, REDIS_URL: 'http://localhost' })).toThrow(/must start with redis/);
     expect(() => loadEnv({ ...valid, REDIS_URL: 'rediss://default:pw@host:6380' })).not.toThrow();
+  });
+
+  it('requires a 32-byte ENCRYPTION_KEY, as base64 or hex', () => {
+    const { ENCRYPTION_KEY: _omit, ...withoutKey } = valid;
+    expect(() => loadEnv(withoutKey)).toThrow(/ENCRYPTION_KEY is required/);
+    expect(() => loadEnv({ ...valid, ENCRYPTION_KEY: 'too-short' })).toThrow(/32 bytes/);
+    expect(() => loadEnv({ ...valid, ENCRYPTION_KEY: Buffer.alloc(16).toString('base64') })).toThrow(/32 bytes/);
+    expect(() => loadEnv({ ...valid, ENCRYPTION_KEY: 'ab'.repeat(32) })).not.toThrow();
+    expect(() => loadEnv({ ...valid, ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') })).not.toThrow();
   });
 
   it('lets the API and worker run together or apart, but not neither', () => {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseEncryptionKey } from '../services/secrets.service.js';
 
 const mongoUri = z
   .string({ error: 'MONGO_URI is required' })
@@ -14,6 +15,12 @@ const redisUrl = z
     error: 'REDIS_URL must start with redis:// or rediss://',
   });
 
+const encryptionKey = z
+  .string({ error: 'ENCRYPTION_KEY is required' })
+  .refine((v) => parseEncryptionKey(v) !== null, {
+    error: 'ENCRYPTION_KEY must be 32 bytes as base64 or hex. Generate one with: openssl rand -base64 32',
+  });
+
 const flag = (name: string) =>
   z
     .enum(['true', 'false'], { error: `${name} must be "true" or "false"` })
@@ -23,6 +30,8 @@ const flag = (name: string) =>
 const schema = z.object({
   MONGO_URI: mongoUri,
   REDIS_URL: redisUrl,
+  // Encrypts saved header values. Losing it makes them unreadable, so keep a copy somewhere safe.
+  ENCRYPTION_KEY: encryptionKey,
   // One process can serve HTTP, run the check worker, or both.
   RUN_API: flag('RUN_API'),
   RUN_WORKER: flag('RUN_WORKER'),

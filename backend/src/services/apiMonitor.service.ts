@@ -1,6 +1,7 @@
 import { ApiConfigModel } from "../models/apiConfig.models.js";
 import { ApiMonitorLogModel } from "../models/apiMonitorLog.model.js";
 import { executeApiTest } from "./apiExecuter.js";
+import { decryptHeaders } from "./configSecrets.js";
 import { evaluateRules } from "./checkRules.js";
 import type { Rules, RuleFailure } from "./checkRules.js";
 
@@ -31,7 +32,7 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
     const result = await executeApiTest({
       method: config.method,
       url: config.url,
-      headers: Object.fromEntries(config.headers || []),
+      headers: decryptHeaders(config.headers, String(config._id)),
       queryParams: Object.fromEntries(config.queryParams || []),
       body: config.body,
       timeOutMs: config.timeOutMs,

@@ -17,6 +17,7 @@ These steps use dashboards, so they are done by hand. The values below are what 
 |---|---|
 | `NODE_ENV` | `production` (makes the session cookie `Secure`) |
 | `MONGO_URI` | the Atlas connection string |
+| `ENCRYPTION_KEY` | 32 random bytes: `openssl rand -base64 32`. Encrypts saved header values. **Keep a copy outside Render**: if it is lost, saved headers cannot be read and must be entered again |
 | `REDIS_URL` | the Render Key Value (Redis) internal URL, or an Upstash `rediss://` URL |
 | `CLIENT_ORIGIN` | the frontend's URL, for example `https://apisentinel.vercel.app` (no path) |
 | `TRUST_PROXY` | `2` (Vercel's rewrite plus Render's proxy), so rate limits see the real client address |
@@ -64,3 +65,17 @@ bun run migrate:assign-owner -- --email you@example.com --apply --backup ./backu
 
 The script reads `MONGO_URI` from `backend/.env`, writes every document it changes to the backup
 file first, and refuses to overwrite an existing backup. It does not delete orphaned logs.
+
+## Encrypting the headers that were saved before Phase 3
+
+Header values saved earlier are plaintext in MongoDB. They keep working, and become encrypted the
+next time the monitor is edited, but run this once to encrypt them all. It needs the same
+`ENCRYPTION_KEY` the deployed backend uses.
+
+```bash
+bun run migrate:encrypt-headers                                              # dry run
+bun run migrate:encrypt-headers -- --apply --backup ./headers-backup.json    # does it
+```
+
+The backup file contains the secrets in plaintext (readable only by you). Delete it after you have
+checked that the monitors still work. Running the script again is safe.

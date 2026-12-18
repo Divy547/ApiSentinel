@@ -21,7 +21,7 @@ const NO_OWNER = { $or: [{ userId: { $exists: false } }, { userId: null }] };
 /**
  * Gives every monitor and the old singleton settings document that have no owner to the
  * account with this email. Without `apply` it only counts. With `apply` it first writes
- * every document it will change to `backupFile`, so the change can be undone by hand.
+ * every document it will change to `backupFile`, so the change can be undone by hand. The backup holds header values as stored, so keep it private.
  */
 export async function assignOwner(
   email: string,
@@ -46,7 +46,7 @@ export async function assignOwner(
 
   if (!options.backupFile) throw new Error('A backup file is required to apply the change.');
   // Written, and flushed, before anything is modified.
-  await writeFile(options.backupFile, JSON.stringify({ configs, settings }, null, 2), { flag: 'wx' });
+  await writeFile(options.backupFile, JSON.stringify({ configs, settings }, null, 2), { flag: 'wx', mode: 0o600 });
   report.backupFile = options.backupFile;
 
   if (configs.length > 0) {

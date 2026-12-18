@@ -58,7 +58,7 @@ describe('/api/configs', () => {
 
     const one = await alice.get(`/api/configs/${created._id}`);
     expect(one.status).toBe(200);
-    expect(one.body).toMatchObject({ name: 'Example', method: 'GET', headers: { 'X-Key': 'v' }, timeOutMs: 5000 });
+    expect(one.body).toMatchObject({ name: 'Example', method: 'GET', headers: { 'X-Key': '********' }, timeOutMs: 5000 });
 
     const updated = await alice.put(`/api/configs/${created._id}`).send({ name: 'Renamed' });
     expect(updated.status).toBe(200);
