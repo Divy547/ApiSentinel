@@ -41,6 +41,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "migrate:assign-owner": "bun scripts/assignOwner.ts",
-    "migrate:encrypt-headers": "bun scripts/encryptHeaders.ts"
+    "migrate:encrypt-headers": "bun scripts/encryptHeaders.ts",
+    "migrate:enable-retention": "bun scripts/enableRetention.ts"
   }
 }

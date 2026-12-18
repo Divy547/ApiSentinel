@@ -7,11 +7,15 @@ import { createMonitorQueue, createRedisConnection } from './queue/monitorQueue.
 import { createMonitorWorker } from './queue/worker.js';
 import { createNotificationQueue } from './queue/notificationQueue.js';
 import { createNotificationWorker } from './queue/notificationWorker.js';
+import { pendingRollup, runRollup } from './services/rollup.service.js';
+import { ensureLogRetention } from './services/retention.service.js';
+import { logRetentionDays } from './config/retention.js';
 import { setActiveNotificationQueue, sweepNotifications } from './services/notification.service.js';
 import { MonitorScheduler, setActiveScheduler } from './services/scheduler.service.js';
 
 const RECONCILE_EVERY_MS = 5 * 60 * 1000;
 const NOTIFICATION_SWEEP_EVERY_MS = 60 * 1000;
+const ROLLUP_EVERY_MS = 60 * 1000;
 
 export interface Runtime {
   /** Stops taking new work, lets running checks finish, then closes every connection. */
@@ -40,6 +44,7 @@ export async function startRuntime(env: Env): Promise<Runtime> {
   let notificationWorker: ReturnType<typeof createNotificationWorker> | undefined;
   let reconcileTimer: NodeJS.Timeout | undefined;
   let sweepTimer: NodeJS.Timeout | undefined;
+  let rollupTimer: NodeJS.Timeout | undefined;
 
   if (env.RUN_WORKER) {
     workerConnection = createRedisConnection(env.REDIS_URL);
@@ -79,6 +84,27 @@ export async function startRuntime(env: Env): Promise<Runtime> {
     await sweep();
     sweepTimer = setInterval(sweep, NOTIFICATION_SWEEP_EVERY_MS);
     sweepTimer.unref();
+
+    // Hourly summaries for the charts. The first pass over an old database can take a while,
+    // so it runs in the background instead of delaying startup.
+    const rollup = async () => {
+      try {
+        const result = await runRollup();
+        if (result.backfill) console.log(`Hourly summaries built: ${result.hours} hours for ${result.monitors} monitors`);
+      } catch (err) {
+        console.error('Rollup failed:', err instanceof Error ? err.message : err);
+      }
+    };
+    void rollup().then(async () => {
+      if (!env.ENFORCE_LOG_RETENTION) return;
+      try {
+        console.log(await ensureLogRetention(logRetentionDays()));
+      } catch (err) {
+        console.error('Log retention not applied:', err instanceof Error ? err.message : err);
+      }
+    });
+    rollupTimer = setInterval(rollup, ROLLUP_EVERY_MS);
+    rollupTimer.unref();
     console.log(`Worker started (concurrency ${env.WORKER_CONCURRENCY})`);
   }
 
@@ -98,12 +124,14 @@ export async function startRuntime(env: Env): Promise<Runtime> {
       stopping ??= (async () => {
         if (reconcileTimer) clearInterval(reconcileTimer);
         if (sweepTimer) clearInterval(sweepTimer);
+        if (rollupTimer) clearInterval(rollupTimer);
         if (server) {
           server.closeIdleConnections();
           await new Promise<void>((resolve) => server!.close(() => resolve()));
         }
         // close() waits for checks that are running right now to finish.
         await worker?.close();
+        await pendingRollup()?.catch(() => {});
         await notificationWorker?.close();
         await queue.close();
         await notificationQueue.close();

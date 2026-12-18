@@ -42,8 +42,9 @@ const ApiMonitorLogSchema = new Schema({
     }
 })
 
-// Serves both the per-API log list and the latest-status lookup
-ApiMonitorLogSchema.index({ apiConfigId: 1, checkedAt: -1 });
+// Serves the per-API log list (newest first, with _id to order equal times and to page by
+// cursor), the latest-status lookup, and the hourly summaries
+ApiMonitorLogSchema.index({ apiConfigId: 1, checkedAt: -1, _id: -1 });
 
 ApiMonitorLogSchema.index(
     { apiConfigId: 1, slot: 1 },

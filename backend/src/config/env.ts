@@ -82,6 +82,19 @@ const schema = z.object({
     .default(20),
   // Public address of the frontend, used in links inside emails. Defaults to the first CLIENT_ORIGIN.
   APP_URL: z.string().trim().url({ error: 'APP_URL must be a full URL such as https://app.example.com' }).optional(),
+  // Raw check logs older than this many days are deleted by MongoDB once expiry is on (summaries last 90 days).
+  LOG_RETENTION_DAYS: z.coerce
+    .number({ error: 'LOG_RETENTION_DAYS must be a number' })
+    .int()
+    .min(2)
+    .max(90)
+    .default(7),
+  // Create the expiry index at startup. It only does so when that deletes nothing that exists
+  // already: a database with old logs needs `bun run migrate:enable-retention`, which makes a backup first.
+  ENFORCE_LOG_RETENTION: z
+    .enum(['true', 'false'], { error: 'ENFORCE_LOG_RETENTION must be "true" or "false"' })
+    .default('false')
+    .transform((v) => v === 'true'),
   ALLOW_PRIVATE_TARGETS: z
     .enum(['true', 'false'], { error: 'ALLOW_PRIVATE_TARGETS must be "true" or "false"' })
     .default('false')

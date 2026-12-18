@@ -153,20 +153,22 @@ describe('GET /api/monitor/logs', () => {
     ]);
 
     const res = await alice.get('/api/monitor/logs').query({ apiConfigId: a._id });
-    expect(res.body.map((l: any) => l.responseTime)).toEqual([2, 3, 1]);
+    expect(res.body.logs.map((l: any) => l.responseTime)).toEqual([2, 3, 1]);
+    expect(res.body.total).toBe(3);
+    expect(res.body.nextCursor).toBeNull();
   });
 
-  it('applies the limit, falls back to 50 for junk, and caps at 1000', async () => {
+  it('applies the limit, falls back to 50 for junk, and caps at 200', async () => {
     const a = await createConfig();
     await ApiMonitorLogModel.insertMany(
       Array.from({ length: 60 }, (_, i) => ({ apiConfigId: a._id, isUp: true, statusCode: 200, responseTime: i }))
     );
     const get = (limit: string) => alice.get('/api/monitor/logs').query({ apiConfigId: a._id, limit });
 
-    expect((await get('5')).body).toHaveLength(5);
-    expect((await get('abc')).body).toHaveLength(50);
-    expect((await get('-3')).body).toHaveLength(50);
-    expect((await get('5000')).body).toHaveLength(60); // capped at 1000, only 60 exist
+    expect((await get('5')).body.logs).toHaveLength(5);
+    expect((await get('abc')).body.logs).toHaveLength(50);
+    expect((await get('-3')).body.logs).toHaveLength(50);
+    expect((await get('5000')).body.logs).toHaveLength(60); // capped at 200, only 60 exist
   });
 
   it('returns 400 for a malformed apiConfigId', async () => {

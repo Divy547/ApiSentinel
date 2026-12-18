@@ -80,3 +80,25 @@ bun run migrate:encrypt-headers -- --apply --backup ./headers-backup.json    # d
 
 The backup file contains the secrets in plaintext (readable only by you). Delete it after you have
 checked that the monitors still work. Running the script again is safe.
+
+## History and log expiry (Phase 6)
+
+The worker summarises every monitor's checks per hour (uptime, average and 95th percentile response
+time) into `hourlysummaries`, and the charts read only those. The first start after upgrading builds
+the summaries from all existing logs, in the background; it prints `Hourly summaries built` when done.
+Summaries expire after 90 days.
+
+Raw check logs have **no expiry until you turn it on**, because turning it on deletes data. When the
+summaries are built:
+
+```bash
+bun run migrate:enable-retention                                           # dry run: counts what would be deleted
+bun run migrate:enable-retention -- --apply --backup ./old-logs.ndjson     # backs up, then turns expiry on
+```
+
+The script refuses unless the summaries account for every log that would be deleted, refuses to
+overwrite the backup file, and refuses to delete without one. After that MongoDB deletes logs older
+than `LOG_RETENTION_DAYS` (7) by itself.
+
+For a brand-new database set `ENFORCE_LOG_RETENTION=true` instead: the server then creates the expiry
+index at startup, but only when no old logs exist, so it can never delete history on its own.

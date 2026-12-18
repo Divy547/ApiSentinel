@@ -21,7 +21,18 @@ describe('loadEnv', () => {
       MAX_MONITORS_PER_USER: 10,
       EMAIL_FROM_NAME: 'API Sentinel',
       MAX_ALERT_EMAILS_PER_USER_PER_DAY: 20,
+      LOG_RETENTION_DAYS: 7,
+      ENFORCE_LOG_RETENTION: false,
     });
+  });
+
+  it('checks the log retention settings', () => {
+    expect(loadEnv({ ...valid, LOG_RETENTION_DAYS: '14', ENFORCE_LOG_RETENTION: 'true' })).toMatchObject({
+      LOG_RETENTION_DAYS: 14,
+      ENFORCE_LOG_RETENTION: true,
+    });
+    expect(() => loadEnv({ ...valid, LOG_RETENTION_DAYS: '1' })).toThrow(/LOG_RETENTION_DAYS/);
+    expect(() => loadEnv({ ...valid, ENFORCE_LOG_RETENTION: 'yes' })).toThrow(/ENFORCE_LOG_RETENTION/);
   });
 
   describe('email settings', () => {

@@ -101,7 +101,7 @@ describe('user A cannot reach user B\'s data', () => {
 
     const res = await bob.get(`/api/monitor/logs?apiConfigId=${created._id}`);
     expect(res.status).toBe(404);
-    expect((await alice.get(`/api/monitor/logs?apiConfigId=${created._id}`)).body).toHaveLength(1);
+    expect((await alice.get(`/api/monitor/logs?apiConfigId=${created._id}`)).body.logs).toHaveLength(1);
   });
 
   it('keeps each user\'s latest log separate in with-status', async () => {
