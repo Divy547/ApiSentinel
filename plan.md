@@ -4,7 +4,7 @@ Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month
 
 **The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
 
-Status: Phase 0 complete (2026-12-18). Phases 1-5 are built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
+Status: Phase 0 complete (2026-12-18). Phases 1-6 are built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
 
 ## Ground rules
 
@@ -128,15 +128,15 @@ Email verification and password reset need email, so they are in Phase 5.
 
 ## Phase 6: Uptime history and retention
 
-- [ ] Hourly summary per monitor: checks, failures, average and p95 response time
-- [ ] 24-hour, 7-day and 30-day uptime and response time endpoints
-- [ ] Monitor detail page with history charts
-- [ ] Replace the misleading "Uptime" and "Average Response Time" dashboard figures
-- [ ] Keep raw logs for 7 days and hourly summaries for 90 days, using TTL indexes
-- [ ] Build summaries from existing logs before turning on expiry (backup and approval first)
-- [ ] Server-side log filtering and pagination
+- [x] Hourly summary per monitor: checks, failures, average and p95 response time (plus a response-time histogram, so 7- and 30-day percentiles are computed from all checks, not averaged)
+- [x] 24-hour, 7-day and 30-day uptime and response time endpoints
+- [x] Monitor detail page with history charts
+- [x] Replace the misleading "Uptime" and "Average Response Time" dashboard figures
+- [x] Keep raw logs for 7 days and hourly summaries for 90 days, using TTL indexes (summaries expire by themselves; raw log expiry is built but **not turned on in Atlas**, see below)
+- [x] Build summaries from existing logs before turning on expiry (the worker backfills on first start; `bun run migrate:enable-retention` checks the summaries cover every old log, writes a backup, then creates the expiry index. Not yet run against Atlas: needs your approval)
+- [x] Server-side log filtering and pagination
 
-**Done when:** 30-day charts load from summaries, and database size stays flat over time.
+**Done when:** 30-day charts load from summaries, and database size stays flat over time. **Charts built and checked in a browser 2026-12-18.** Database size stays flat only once the owner runs the retention script against Atlas.
 
 ## Phase 7: Live updates
 
