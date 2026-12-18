@@ -4,7 +4,7 @@ Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month
 
 **The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
 
-Status: Phase 0 complete (2026-12-18). Phases 1-7 are built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
+Status: Phase 0 complete (2026-12-18). Phases 1-8 are built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
 
 ## Ground rules
 
@@ -150,13 +150,13 @@ Email verification and password reset need email, so they are in Phase 5.
 
 ## Phase 8: Public status page
 
-- [ ] Choose monitors and a page address such as `/status/my-app`
-- [ ] Show current status, 90-day uptime bars and recent incidents
-- [ ] Expose only display names and status, never URLs, headers or error details
-- [ ] Cache responses and rate-limit the public endpoint
-- [ ] Optional: embeddable status badge
+- [x] Choose monitors and a page address such as `/status/my-app`
+- [x] Show current status, 90-day uptime bars and recent incidents
+- [x] Expose only display names and status, never URLs, headers or error details
+- [x] Cache responses and rate-limit the public endpoint
+- [x] Optional: embeddable status badge
 
-**Done when:** a logged-out visitor can open the page, and it leaks no private monitor details.
+**Done when:** a logged-out visitor can open the page, and it leaks no private monitor details. **Checked 2026-12-19:** opened `/status/demo` logged out in a browser; a test seeds URLs, header values, query/body secrets, error text, emails and ids and asserts none appear in the response or its headers, and that the field set is exactly the documented one.
 
 ## Phase 9: API keys, docs and extras
 

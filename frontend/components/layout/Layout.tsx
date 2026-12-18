@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Bell,
   Database,
+  Globe,
   FileText,
   Settings,
   LogOut,
@@ -50,6 +51,7 @@ export default function Layout({
     { name: "APIs", href: "/dashboard/api-management", icon: Database },
     { name: "Incidents", href: "/dashboard/incidents", icon: AlertTriangle },
     { name: "Alerts", href: "/dashboard/alerts", icon: Bell },
+    { name: "Status page", href: "/dashboard/status-page", icon: Globe },
     { name: "Logs", href: "/dashboard/logs", icon: FileText },
     { name: "Settings", href: "/dashboard/settings", icon: Settings },
   ];
@@ -63,13 +65,13 @@ export default function Layout({
             {/* Logo */}
             <div className="flex items-center gap-2">
               <Activity className="w-6 h-6 text-indigo-600" strokeWidth={2.5} />
-              <span className="text-lg font-semibold text-gray-900">
+              <span className="text-lg font-semibold text-gray-900 whitespace-nowrap">
                 API Sentinel
               </span>
             </div>
 
             {/* Navigation Links */}
-            <div className="flex items-center gap-8">
+            <div className="flex items-center gap-5">
               {navItems.map((item) => {
                 // Nested pages (an incident's detail) keep their section highlighted
                 const isActive =
@@ -82,7 +84,7 @@ export default function Layout({
                   <Link
                     key={item.name}
                     href={item.href}
-                    className={`flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors ${
+                    className={`flex items-center gap-2 px-2 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
                       isActive
                         ? "text-indigo-600"
                         : "text-gray-600 hover:text-gray-900"
