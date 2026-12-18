@@ -1,20 +1,23 @@
+import type { Request, Response } from "express";
 import { SettingsModel } from "../models/settings.models.js";
 
-async function getSingleton() {
-  let doc = await SettingsModel.findOne();
-  if (!doc) doc = await SettingsModel.create({});
-  return doc;
+// Created on first read; the upsert is atomic, so two requests cannot create two documents.
+async function getForUser(userId: string) {
+  return SettingsModel.findOneAndUpdate(
+    { userId },
+    { $setOnInsert: { userId } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
 }
 
-export async function getSettings(req: any, res: any) {
-  const doc = await getSingleton();
-  res.json(doc);
+export async function getSettings(req: Request, res: Response) {
+  res.json(await getForUser(req.auth!.userId));
 }
 
-export async function updateSettings(req: any, res: any) {
-  const doc = await getSingleton();
+export async function updateSettings(req: Request, res: Response) {
+  const doc = await getForUser(req.auth!.userId);
 
-  const { slowThresholdMs, uiRefreshSec } = req.body;
+  const { slowThresholdMs, uiRefreshSec } = req.body ?? {};
 
   if (slowThresholdMs != null) doc.slowThresholdMs = Number(slowThresholdMs);
   if (uiRefreshSec != null) doc.uiRefreshSec = Number(uiRefreshSec);

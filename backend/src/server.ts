@@ -10,6 +10,7 @@ import { startApiMonitoringService } from './services/apiMonitor.service.js';
 async function startServer() {
   try {
     const env = loadEnv();
+    app.set('trust proxy', env.TRUST_PROXY);
     await connectMongo(env.MONGO_URI);
     startApiMonitoringService();
     app.listen(env.PORT, () => {

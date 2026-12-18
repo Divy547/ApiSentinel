@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const executeApiTest = vi.hoisted(() => vi.fn());
@@ -43,7 +44,7 @@ describe('isUpStatus', () => {
 
 describe('runMonitoringCycle', () => {
   const makeConfig = (name: string) =>
-    ApiConfigModel.create({ name, method: 'GET', url: 'https://example.com', headers: { A: 'b' }, queryParams: { q: '1' } });
+    ApiConfigModel.create({ userId: new Types.ObjectId(), name, method: 'GET', url: 'https://example.com', headers: { A: 'b' }, queryParams: { q: '1' } });
 
   it('stores one log per config, with the executor timing and the rule 200-499 = up', async () => {
     const configs = [await makeConfig('ok'), await makeConfig('notFound'), await makeConfig('broken')];

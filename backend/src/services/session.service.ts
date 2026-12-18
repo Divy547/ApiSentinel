@@ -1,0 +1,60 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { SessionModel } from '../models/session.model.js';
+import { UserModel } from '../models/user.model.js';
+
+export const SESSION_COOKIE = 'sid';
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// A session in use is extended once less than half of its lifetime is left.
+const RENEW_BELOW_MS = SESSION_TTL_MS / 2;
+
+export interface AuthContext {
+  userId: string;
+  email: string;
+  csrfToken: string;
+  sessionId: string;
+}
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export async function createSession(userId: string) {
+  const token = randomBytes(32).toString('base64url');
+  const csrfToken = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  await SessionModel.create({ tokenHash: hashToken(token), userId, csrfToken, expiresAt });
+  return { token, csrfToken, expiresAt };
+}
+
+/** Returns the signed-in user for a cookie value, or null if it is unknown or expired. */
+export async function resolveSession(token: unknown): Promise<AuthContext | null> {
+  if (typeof token !== 'string' || token.length === 0 || token.length > 200) return null;
+
+  const session = await SessionModel.findOne({ tokenHash: hashToken(token) });
+  if (!session) return null;
+  // The TTL index removes expired sessions only about once a minute, so check here too.
+  if (session.expiresAt.getTime() <= Date.now()) return null;
+
+  const user = await UserModel.findById(session.userId).select('email');
+  if (!user) {
+    await session.deleteOne();
+    return null;
+  }
+
+  if (session.expiresAt.getTime() - Date.now() < RENEW_BELOW_MS) {
+    session.expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+    await session.save();
+  }
+
+  return {
+    userId: user.id,
+    email: user.email,
+    csrfToken: session.csrfToken,
+    sessionId: session.id,
+  };
+}
+
+export async function deleteSession(token: unknown): Promise<void> {
+  if (typeof token !== 'string') return;
+  await SessionModel.deleteOne({ tokenHash: hashToken(token) });
+}

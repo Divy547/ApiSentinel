@@ -16,6 +16,19 @@ const schema = z.object({
     .max(65535)
     .default(3000),
   CLIENT_ORIGIN: z.string().trim().min(1).default('http://localhost:3000'),
+  // How many reverse proxies sit in front of the API (Render adds one). It decides which
+  // X-Forwarded-For entry is the client address, which the rate limits depend on.
+  TRUST_PROXY: z.coerce
+    .number({ error: 'TRUST_PROXY must be a number' })
+    .int()
+    .min(0)
+    .max(5)
+    .default(0),
+  MAX_MONITORS_PER_USER: z.coerce
+    .number({ error: 'MAX_MONITORS_PER_USER must be a number' })
+    .int()
+    .min(1)
+    .default(10),
   ALLOW_PRIVATE_TARGETS: z
     .enum(['true', 'false'], { error: 'ALLOW_PRIVATE_TARGETS must be "true" or "false"' })
     .default('false')

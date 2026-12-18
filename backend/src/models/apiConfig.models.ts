@@ -3,6 +3,13 @@ import { isValidUrl } from '../utils/validator.js';
 
 const ApiConfigSchema = new Schema(
   {
+    // The account that owns this monitor. Every query must filter on it.
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true
+    },
     name: {
       type: String,
       required: true,

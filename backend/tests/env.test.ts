@@ -10,6 +10,8 @@ describe('loadEnv', () => {
       PORT: 3000,
       CLIENT_ORIGIN: 'http://localhost:3000',
       ALLOW_PRIVATE_TARGETS: false,
+      TRUST_PROXY: 0,
+      MAX_MONITORS_PER_USER: 10,
     });
   });
 
