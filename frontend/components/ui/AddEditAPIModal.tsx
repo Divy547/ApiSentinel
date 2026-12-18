@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { X, Plus, Trash2 } from "lucide-react";
-import { createApiConfig, updateApiConfig } from "@/services/apiConfig";
+import { createApiConfig, INTERVAL_OPTIONS, updateApiConfig } from "@/services/apiConfig";
 
 type Props = {
     api?: any | null;
@@ -23,6 +23,7 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
     const [name, setName] = useState(api?.name || "");
     const [method, setMethod] = useState(api?.method || "GET");
     const [url, setUrl] = useState(api?.url || "");
+    const [intervalMin, setIntervalMin] = useState<number>(api?.intervalMin || 5);
     const [headers, setHeaders] = useState<{ key: string; value: string }[]>(
         toPairs(api?.headers)
     );
@@ -84,6 +85,7 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
             headers: toObject(headers),
             queryParams: toObject(queryParams),
             body: parsedBody,
+            intervalMin,
         };
 
         setLoading(true);
@@ -139,6 +141,24 @@ export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
                             placeholder="e.g., Auth Service"
                             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors"
                         />
+                    </div>
+
+                    {/* Check interval */}
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                            Check every
+                        </label>
+                        <select
+                            value={intervalMin}
+                            onChange={(e) => setIntervalMin(Number(e.target.value))}
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors"
+                        >
+                            {INTERVAL_OPTIONS.map((m) => (
+                                <option key={m} value={m}>
+                                    {m === 1 ? "1 minute" : `${m} minutes`}
+                                </option>
+                            ))}
+                        </select>
                     </div>
 
                     {/* Method and URL */}

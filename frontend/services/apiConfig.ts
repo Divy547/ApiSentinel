@@ -13,7 +13,11 @@ export interface ApiConfigPayload {
     headers: KVObj;
     queryParams: KVObj;
     body?: any;
+    /** Minutes between checks: 1, 5, 15 or 30. */
+    intervalMin?: number;
 }
+
+export const INTERVAL_OPTIONS = [1, 5, 15, 30] as const;
 
 export async function createApiConfig(payload: ApiConfigPayload) {
     return (await apiClient.post("/api/configs", payload)).data;
@@ -31,4 +35,12 @@ export async function deleteApiConfig(id: string) {
 export async function getConfigsWithStatus() {
     const res = await apiClient.get("/api/configs/with-status");
     return res.data;
+}
+
+export async function pauseApiConfig(id: string) {
+    return (await apiClient.post(`/api/configs/${id}/pause`)).data;
+}
+
+export async function resumeApiConfig(id: string) {
+    return (await apiClient.post(`/api/configs/${id}/resume`)).data;
 }

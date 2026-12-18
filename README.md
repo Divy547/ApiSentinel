@@ -10,7 +10,7 @@ The project is built with a clear separation between the frontend and backend, a
 
 ## 🚀 Getting started
 
-You need [Bun](https://bun.sh) and Docker (for a local MongoDB; Redis is started too but unused until the job-queue phase).
+You need [Bun](https://bun.sh) and Docker (for a local MongoDB and Redis).
 
 ```bash
 # 1. Start MongoDB and Redis (if a port is taken: MONGO_PORT=27018 REDIS_PORT=6380 docker compose up -d)
@@ -19,6 +19,7 @@ docker compose up -d
 # 2. Backend, on http://localhost:3001
 cd backend
 cp .env.example .env        # defaults match docker-compose.yml and the frontend example
+                            # if you used another REDIS_PORT, set REDIS_URL to match
 bun install
 bun run dev
 
@@ -30,6 +31,8 @@ bun run dev
 ```
 
 Open http://localhost:3000 and sign up. Every monitor belongs to an account. The frontend forwards `/api/*` to the backend (`BACKEND_URL`), so the session cookie stays first-party. See `docs/deployment.md` for hosting.
+
+The backend runs the API and the check worker in one process by default. To run them apart, start the API with `RUN_WORKER=false` and a second process with `RUN_API=false`, or try the two-container setup with `docker compose --profile app up --build`.
 
 The backend refuses to start, and lists every problem, if an environment variable is missing or invalid. See `backend/.env.example` for what each one does.
 
@@ -44,7 +47,7 @@ cd backend  && bun run typecheck && bun run test && bun run build
 cd frontend && node_modules/.bin/tsc --noEmit && bun run lint && bun run build
 ```
 
-Backend tests run against a throwaway in-memory MongoDB. The first run downloads a `mongod` binary (about 170 MB).
+Backend tests run against a throwaway in-memory MongoDB. The first run downloads a `mongod` binary (about 170 MB). Queue tests also need a real Redis: set `TEST_REDIS_URL`, or start one on the default test address with `docker run -d -p 127.0.0.1:6380:6379 redis:7-alpine`.
 
 ---
 

@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useState } from 'react';
-import { Plus, Edit2, Trash2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, Pause, Play } from 'lucide-react';
 import MethodBadge from './MethodBadge';
 import StatusBadge from './StatusBadge';
 import AddEditAPIModal from './AddEditAPIModal';
-import { deleteApiConfig, getConfigsWithStatus } from '@/services/apiConfig';
+import { deleteApiConfig, getConfigsWithStatus, pauseApiConfig, resumeApiConfig } from '@/services/apiConfig';
 import { useSettings } from "@/context/SettingsProvider"; // ✅ NEW
 
 import Toast from "@/components/ui/Toast";
@@ -48,6 +48,22 @@ export default function APIManagement() {
     const handleAdd = () => {
         setEditingAPI(null);
         setIsModalOpen(true);
+    };
+
+    const handleTogglePause = async (api: any) => {
+        try {
+            if (api.paused) {
+                await resumeApiConfig(api._id);
+                show("success", "Monitoring resumed.");
+            } else {
+                await pauseApiConfig(api._id);
+                show("success", "Monitoring paused.");
+            }
+            fetchApis();
+        } catch (err) {
+            console.error("Pause/resume failed:", err);
+            show("error", "Failed to change monitoring state.");
+        }
     };
 
     const handleDelete = async (id: string) => {
@@ -146,6 +162,10 @@ export default function APIManagement() {
                                             <td className="px-6 py-4">
                                                 <p className="font-medium text-gray-900">{api.name}</p>
 
+                                                <p className="text-xs text-gray-500 mt-1">
+                                                    {api.paused ? "Paused" : `Checked every ${api.intervalMin ?? 5} min`}
+                                                </p>
+
                                                 {/* ✅ checkedAt instead of createdAt */}
                                                 {latest?.checkedAt && (
                                                     <p className="text-xs text-gray-500 mt-1">
@@ -168,7 +188,13 @@ export default function APIManagement() {
 
                                             {/* Status */}
                                             <td className="px-6 py-4">
-                                                <StatusBadge status={badgeStatus} slowThresholdMs={settings.slowThresholdMs} />
+                                                {api.paused ? (
+                                                    <span className="inline-flex items-center px-2.5 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-600">
+                                                        Paused
+                                                    </span>
+                                                ) : (
+                                                    <StatusBadge status={badgeStatus} slowThresholdMs={settings.slowThresholdMs} />
+                                                )}
 
                                                 {latest?.statusCode != null && (
                                                     <p className="text-xs text-gray-500 mt-1">
@@ -189,6 +215,15 @@ export default function APIManagement() {
                                             {/* Actions */}
                                             <td className="px-6 py-4">
                                                 <div className="flex items-center justify-end gap-2">
+                                                    <button
+                                                        onClick={() => handleTogglePause(api)}
+                                                        title={api.paused ? "Resume monitoring" : "Pause monitoring"}
+                                                        aria-label={api.paused ? "Resume monitoring" : "Pause monitoring"}
+                                                        className="p-2 text-gray-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                                                    >
+                                                        {api.paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+                                                    </button>
+
                                                     <button
                                                         onClick={() => handleEdit(api)}
                                                         className="p-2 text-gray-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"

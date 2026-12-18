@@ -14,7 +14,7 @@ export default function LandingPage() {
       icon: Activity,
       title: 'Automated Monitoring',
       description:
-        'Automatic health checks every minute. Get instant alerts when your APIs go down or slow down.',
+        'Automatic health checks every 1 to 30 minutes, as you choose. Get instant alerts when your APIs go down or slow down.',
     },
     {
       icon: BarChart3,

@@ -1,6 +1,6 @@
 # API Sentinel: project context
 
-API monitoring website. Users register HTTP endpoints; the backend pings each one every minute, stores the result in MongoDB, and the frontend shows health, response times and logs. Multi-user since Phase 1: accounts, sessions in an httpOnly cookie, and every monitor and setting belongs to one account.
+API monitoring website. Users register HTTP endpoints; the backend checks each one on its own interval (1, 5, 15 or 30 minutes, default 5), stores the result in MongoDB, and the frontend shows health, response times and logs. Multi-user since Phase 1: accounts, sessions in an httpOnly cookie, and every monitor and setting belongs to one account.
 
 Context captured 2026-12-18 on top of commit `2774ff8`, after a bug-fix pass; updated the same day after Phase 0 of `plan.md` (repo merge, tests, CI). Update this file when the facts below change.
 
@@ -13,7 +13,7 @@ One git repo, at the root (`ApiSentinel`). The nested `backend/.git` and `fronte
 - `backend/`: Express 5, Mongoose 9, node-cron, axios, TypeScript (ESM)
 - `frontend/`: Next.js 16 App Router, React 19, Tailwind 4, Recharts, lucide-react, axios
 
-`docker-compose.yml` (root) runs local MongoDB and Redis; host ports are `MONGO_PORT` / `REDIS_PORT` (defaults 27017 / 6379). CI is `.github/workflows/ci.yml`.
+`docker-compose.yml` (root) runs local MongoDB and Redis, and with `--profile app` the API and worker as two containers (`backend/Dockerfile`); host ports are `MONGO_PORT` / `REDIS_PORT` (defaults 27017 / 6379). CI is `.github/workflows/ci.yml`.
 
 ## Commands
 
@@ -25,7 +25,8 @@ Run inside the relevant app folder.
 | frontend | `bun run dev` | `bun run build` | `bun run start` | `node_modules/.bin/tsc --noEmit`, `bun run lint` |
 
 - Backend tests: Vitest + Supertest in `backend/tests/`, run against an in-memory MongoDB (`mongodb-memory-server`, started once in `tests/helpers/globalSetup.ts`, one database per test file). The first run downloads a `mongod` binary into `backend/node_modules/.cache`. No frontend tests yet.
-- `backend/testMonitor.ts` is a manual script: it needs the backend on port 3001 and at least one config, and waits 70 seconds for a cron run.
+- Queue tests need a real Redis: `TEST_REDIS_URL`, default `redis://127.0.0.1:6380` (locally: `docker run -d --name apisentinel-test-redis -p 127.0.0.1:6380:6379 redis:7-alpine`; CI uses a service container). Each test file uses its own key prefix.
+- The old manual script `backend/testMonitor.ts` was removed in Phase 2: it called unauthenticated endpoints and waited on the cron job.
 - Baseline on 2026-12-18 after Phase 0: backend typecheck passes and 96 tests pass; frontend type-check and build pass; frontend lint has 0 errors and 27 warnings. `@typescript-eslint/no-explicit-any` is set to `warn` in `frontend/eslint.config.mjs` only so CI can pass; Phase 11 turns it back into an error.
 - Package manager is Bun for both apps (`bun.lock`); `backend/package-lock.json` was removed.
 
@@ -33,13 +34,15 @@ Run inside the relevant app folder.
 
 Env files are gitignored; each app has a `.env.example`. Never commit real values. `MONGO_URI` in the local `backend/.env` is a remote Atlas database, so run tests against a throwaway MongoDB.
 
-- `backend/.env` (validated at startup by `src/config/env.ts`, which lists every problem and exits): `PORT` (3001 locally, code default 3000), `MONGO_URI` (required, must be `mongodb://` or `mongodb+srv://`), `CLIENT_ORIGIN` (comma-separated CORS origins; defaults to `http://localhost:3000`; trailing slashes are stripped), `ALLOW_PRIVATE_TARGETS` (`true` permits localhost/private targets, development only)
+- `backend/.env` (validated at startup by `src/config/env.ts`, which lists every problem and exits): `REDIS_URL` (required), `RUN_API` / `RUN_WORKER` (both default true; not both false), `WORKER_CONCURRENCY` (5), `QUEUE_PREFIX` (`apisentinel`), `PORT` (3001 locally, code default 3000), `MONGO_URI` (required, must be `mongodb://` or `mongodb+srv://`), `CLIENT_ORIGIN` (comma-separated CORS origins; defaults to `http://localhost:3000`; trailing slashes are stripped), `ALLOW_PRIVATE_TARGETS` (`true` permits localhost/private targets, development only)
 - `TRUST_PROXY` (reverse proxies in front of the API; 2 in production), `MAX_MONITORS_PER_USER` (default 10)
 - `frontend/.env.local`: `BACKEND_URL` (server-side only: where Next forwards `/api/*`; locally `http://localhost:3001`)
 
 ## Backend (`backend/src`)
 
-Startup: `server.ts` loads env (`import 'dotenv/config'` must stay the first import, because ES modules evaluate imports before the file body), validates it, connects to Mongo, starts the cron monitor, then listens. `app.ts` sets up CORS, JSON parsing (100kb limit) and routes. The monitor runs inside the web process, so it needs a long-running host, and two instances would duplicate checks.
+Startup: `server.ts` loads env (`import 'dotenv/config'` must stay the first import, because ES modules evaluate imports before the file body), validates it, and calls `startRuntime` (`runtime.ts`). That connects to Mongo (and waits for index builds) and Redis, then starts what the env asks for: the HTTP API (`RUN_API`) and/or the check worker (`RUN_WORKER`). SIGTERM/SIGINT stop the HTTP server, let running checks finish, then close connections (30 s cap). `app.ts` exports `createApp()` (CORS, cookies, JSON limit 100kb, routes) and a default instance.
+
+Checks (Phase 2): BullMQ queue `monitor-checks`, one repeating job scheduler per active monitor, id `monitor:<configId>` (`services/scheduler.service.ts`, `MonitorScheduler`). Controllers call `syncMonitorSchedule` / `removeMonitorSchedule` after create, edit, pause, resume and delete; a Redis failure only logs a warning. MongoDB is the source of truth: the worker process runs `scheduler.reconcile()` at startup and every 5 minutes, which re-adds missing schedules, fixes changed intervals and removes stale ones, so a Redis wipe loses nothing. `queue/worker.ts` runs `checkMonitor(configId, slot)`; the slot comes from the repeat job id, and a unique partial index on `ApiMonitorLog (apiConfigId, slot)` drops duplicate checks. HTTP failures are logged as down checks and not retried; only unexpected errors (for example a Mongo failure) retry, 3 attempts with backoff. Redis may lose data: nothing important may live only there. BullMQ custom job ids cannot contain `:`.
 
 | Endpoint | Purpose |
 |---|---|
@@ -47,6 +50,7 @@ Startup: `server.ts` loads env (`import 'dotenv/config'` must stay the first imp
 | `GET, POST /api/configs` | List / create configs |
 | `GET /api/configs/with-status` | Configs, each with its `latest` log |
 | `GET, PUT, DELETE /api/configs/:id` | Read / update / delete one |
+| `POST /api/configs/:id/pause`, `/resume` | Stop / restart checks; edits cannot change `paused` |
 | `GET /api/monitor/logs?apiConfigId=&limit=50` | Logs, newest first; `apiConfigId` required |
 | `GET, PUT /api/settings` | The account's settings document, created on first read |
 | `POST /api/test` | Ad hoc request; login required, validated, 30 requests/min per account |
@@ -61,14 +65,14 @@ Models:
 - `User`: email (unique, lowercase), passwordHash
 - `Session`: tokenHash, userId, csrfToken, expiresAt (TTL index)
 
-- `ApiConfig`: userId (owner), name, method (GET/POST/PUT/DELETE), url, headers and queryParams (Map of strings), body (Mixed), `timeOutMs` (10000), timestamps
-- `ApiMonitorLog`: apiConfigId, isUp, statusCode, responseTime (required), error, checkedAt
+- `ApiConfig`: userId (owner), name, method (GET/POST/PUT/DELETE), url, headers and queryParams (Map of strings), body (Mixed), `timeOutMs` (10000), `intervalMin` (1/5/15/30, default 5), `paused`, timestamps
+- `ApiMonitorLog`: apiConfigId, isUp, statusCode, responseTime (required), error, checkedAt, slot (scheduled time; unique with apiConfigId)
 - `Settings`: userId (unique), `slowThresholdMs` (2000), `uiRefreshSec` (30)
 
 Services:
 
 - `services/apiExecuter.ts`: the shared request runner. Never throws on HTTP status; returns `{ success, statusCode, responseTime, data, headers, error }`. Timeout is 10s by default, capped at 30s, and covers DNS and redirects. Redirects are followed manually so `assertSafeUrl` (`utils/urlGuards.ts`) checks every hop.
-- `services/apiMonitor.service.ts`: cron `* * * * *` calls `runMonitoringCycle()`, which checks all configs in parallel and skips if the previous cycle is still running. `isUpStatus()` holds the up/down rule.
+- `services/apiMonitor.service.ts`: `checkMonitor(configId, slot)` runs one check and stores one log; `isUpStatus()` holds the up/down rule.
 
 ## Frontend (`frontend`)
 

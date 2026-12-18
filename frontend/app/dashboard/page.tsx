@@ -283,7 +283,7 @@ export default function Dashboard() {
                             Dashboard Overview
                         </h1>
                         <p className="text-gray-600 mb-6">
-                            Real-time API health monitoring with automated checks every minute.
+                            Real-time API health monitoring with automated checks on the schedule you set for each API.
                             Track response times, uptime percentages, and get instant alerts when
                             issues arise.
                         </p>

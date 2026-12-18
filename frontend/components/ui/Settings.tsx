@@ -128,7 +128,7 @@ export default function Settings() {
           </div>
         </div>
 
-        {/* Monitoring Frequency (display only) */}
+        {/* Monitoring Frequency (information only) */}
         <div className="bg-white rounded-lg border border-gray-200 p-6">
           <div className="flex items-start gap-4">
             <div className="w-10 h-10 rounded-lg bg-indigo-100 flex items-center justify-center flex-shrink-0">
@@ -140,16 +140,8 @@ export default function Settings() {
                 Monitoring Frequency
               </h3>
               <p className="text-sm text-gray-600 mb-4">
-                How often APIs are checked for health
+                Each API has its own check interval. Set it when you add or edit the API (1, 5, 15 or 30 minutes).
               </p>
-
-              <div className="inline-flex items-center gap-2 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg">
-                <Clock className="w-4 h-4 text-gray-600" />
-                <span className="text-sm font-medium text-gray-900">
-                  Every 1 minute
-                </span>
-                <span className="text-xs text-gray-500">(Fixed)</span>
-              </div>
             </div>
           </div>
         </div>

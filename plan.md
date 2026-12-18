@@ -4,7 +4,7 @@ Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month
 
 **The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
 
-Status: Phase 0 complete (2026-12-18). Phase 1 code is done; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
+Status: Phase 0 complete (2026-12-18). Phase 1 code is done and Phase 2 is built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
 
 ## Ground rules
 
@@ -74,16 +74,18 @@ Email verification and password reset need email, so they are in Phase 5.
 
 ## Phase 2: Job queue and worker
 
-- [ ] Add Redis and BullMQ
-- [ ] Separate the API and worker code so they can run as two processes or as one, controlled by a `RUN_WORKER` setting. Render runs both in one process; Northflank runs them separately
-- [ ] On Render, use its free Key Value instance for Redis. It loses all data on restart, so nothing important may live only in Redis
-- [ ] Replace the single cron with one scheduled job per monitor
-- [ ] Per-monitor interval: 1, 5, 15 or 30 minutes (default 5)
-- [ ] Pause and resume a monitor
-- [ ] Keep schedules in sync on create, edit, pause and delete, and rebuild them from MongoDB at startup
-- [ ] Concurrency limit, retry rules, and no duplicate checks for the same time slot
-- [ ] Clean shutdown: finish running checks before exit
-- [ ] Dockerfile for both processes
+- [x] Add Redis and BullMQ
+- [x] Separate the API and worker code so they can run as two processes or as one, controlled by a `RUN_WORKER` setting. Render runs both in one process; Northflank runs them separately
+- [ ] On Render, use its free Key Value instance for Redis. It loses all data on restart, so nothing important may live only in Redis (the code rebuilds schedules from MongoDB; creating the instance is an owner step, see `docs/deployment.md`)
+- [x] Replace the single cron with one scheduled job per monitor
+- [x] Per-monitor interval: 1, 5, 15 or 30 minutes (default 5)
+- [x] Pause and resume a monitor
+- [x] Keep schedules in sync on create, edit, pause and delete, and rebuild them from MongoDB at startup
+- [x] Concurrency limit, retry rules, and no duplicate checks for the same time slot
+- [x] Clean shutdown: finish running checks before exit
+- [x] Dockerfile for both processes
+
+**Verified 2026-12-18:** with the API and worker as separate containers, restarting the API did not interrupt checks, and a Redis wipe followed by a worker restart rebuilt the schedules. Two workers never record the same slot (tests).
 
 **Done when:** with separate processes, restarting the API does not interrupt checks; two workers never check a monitor twice; and wiping Redis loses no monitors or schedules.
 

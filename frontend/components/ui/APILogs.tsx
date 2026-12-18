@@ -280,7 +280,7 @@ export default function APILogs() {
                                     <td colSpan={5} className="p-6">
                                         <EmptyState
                                             title="No logs yet"
-                                            description="Monitoring runs every minute. Wait for the next cycle or check if the API is reachable."
+                                            description="Wait for the next scheduled check or check if the API is reachable."
                                         />
                                     </td>
                                 </tr>

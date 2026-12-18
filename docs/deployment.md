@@ -17,6 +17,7 @@ These steps use dashboards, so they are done by hand. The values below are what 
 |---|---|
 | `NODE_ENV` | `production` (makes the session cookie `Secure`) |
 | `MONGO_URI` | the Atlas connection string |
+| `REDIS_URL` | the Render Key Value (Redis) internal URL, or an Upstash `rediss://` URL |
 | `CLIENT_ORIGIN` | the frontend's URL, for example `https://apisentinel.vercel.app` (no path) |
 | `TRUST_PROXY` | `2` (Vercel's rewrite plus Render's proxy), so rate limits see the real client address |
 | `MAX_MONITORS_PER_USER` | `10` |
@@ -25,6 +26,20 @@ Do **not** set `ALLOW_PRIVATE_TARGETS` in production.
 
 Render's free plan sleeps after 15 idle minutes. Add a cron-job.org job that requests
 `https://<service>.onrender.com/health` every 10 minutes.
+
+### Redis
+
+The queue only holds schedules and pending checks, and the worker rebuilds the schedules from
+MongoDB at startup and every 5 minutes, so Redis may lose its data (Render's free Key Value does
+on restart). Create a Render Key Value instance in the same region and copy its **internal** URL.
+
+### One process or two
+
+By default one process serves the API and runs the worker, which is what a single Render service
+needs. To split them (for example on Northflank), run the same image twice: the API with
+`RUN_WORKER=false` and a worker with `RUN_API=false`. `backend/Dockerfile` builds the image.
+Never run two copies with `RUN_WORKER=true` expecting duplicates: they are safe (each check
+slot is recorded once), but they only share the work, they do not repeat it.
 
 ## Frontend on Vercel
 
