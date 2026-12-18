@@ -1,4 +1,5 @@
 import { Schema, model } from 'mongoose';
+import { isValidUrl } from '../utils/validator.js';
 
 const ApiConfigSchema = new Schema(
   {
@@ -14,7 +15,8 @@ const ApiConfigSchema = new Schema(
     },
     url: {
       type: String,
-      required: true
+      required: true,
+      validate: { validator: isValidUrl, message: 'URL must start with http:// or https://' }
     },
     headers: {
       type: Map,

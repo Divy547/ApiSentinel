@@ -1,54 +1,40 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { X, Plus, Trash2 } from "lucide-react";
 import { createApiConfig, updateApiConfig } from "@/services/apiConfig";
 
 type Props = {
-    open: boolean;
     api?: any | null;
     onClose: () => void;
     onSaved: () => void;
 };
 
-export default function AddEditAPIModal({ open, api, onClose, onSaved }: Props) {
-    // ✅ prevent rendering when closed
-    if (!open) return null;
+// The backend stores headers and query params as an object; the form edits rows.
+function toPairs(data?: Record<string, string>): { key: string; value: string }[] {
+    const pairs = Object.entries(data ?? {}).map(([key, value]) => ({ key, value: String(value) }));
+    return pairs.length ? pairs : [{ key: "", value: "" }];
+}
 
+// Mount only while open: the form state is initialised from `api` on mount.
+export default function AddEditAPIModal({ api, onClose, onSaved }: Props) {
     const isEdit = Boolean(api?._id);
 
     const [name, setName] = useState(api?.name || "");
     const [method, setMethod] = useState(api?.method || "GET");
     const [url, setUrl] = useState(api?.url || "");
     const [headers, setHeaders] = useState<{ key: string; value: string }[]>(
-        api?.headers?.length ? api.headers : [{ key: "", value: "" }]
+        toPairs(api?.headers)
     );
     const [queryParams, setQueryParams] = useState<{ key: string; value: string }[]>(
-        api?.queryParams?.length ? api.queryParams : [{ key: "", value: "" }]
+        toPairs(api?.queryParams)
     );
     const [body, setBody] = useState(
-        api?.body ? JSON.stringify(api.body, null, 2) : ""
+        api?.body != null ? JSON.stringify(api.body, null, 2) : ""
     );
 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const normalizeKV = (data: any) => {
-        if (!data) return [{ key: "", value: "" }];
-        if (Array.isArray(data)) return data;
-        // if object/map
-        return Object.entries(data).map(([k, v]) => ({ key: k, value: String(v) }));
-    };
-
-    // ✅ when switching between add/edit, refresh states
-    useEffect(() => {
-        setName(api?.name || "");
-        setMethod(api?.method || "GET");
-        setUrl(api?.url || "");
-        setHeaders(normalizeKV(api?.headers));
-        setQueryParams(normalizeKV(api?.queryParams));
-        setBody(api?.body ? JSON.stringify(api.body, null, 2) : "");
-        setError(null);
-    }, [api]);
 
     const addHeader = () => setHeaders([...headers, { key: "", value: "" }]);
     const removeHeader = (index: number) => setHeaders(headers.filter((_, i) => i !== index));
@@ -82,7 +68,7 @@ export default function AddEditAPIModal({ open, api, onClose, onSaved }: Props) 
         if (!url.trim()) return setError("URL is required.");
 
         // ✅ Parse JSON body safely
-        let parsedBody: any = undefined;
+        let parsedBody: any = null; // null, unlike undefined, clears a saved body
         if (body.trim()) {
             try {
                 parsedBody = JSON.parse(body);

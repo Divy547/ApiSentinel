@@ -9,7 +9,7 @@ interface APICardProps {
         id: string;
         name: string;
         method: string;
-        status: 'healthy' | 'slow' | 'down';
+        status: 'healthy' | 'slow' | 'down' | 'unknown';
         responseTime: number | null;
         sparklineData: number[];
     };
@@ -34,7 +34,7 @@ export default function APICard({ api }: APICardProps) {
                 {api.responseTime !== null ? (
                     <p className="text-2xl font-bold text-gray-900">{api.responseTime} ms</p>
                 ) : (
-                    <p className="text-2xl font-bold text-red-600">—</p>
+                    <p className={`text-2xl font-bold ${api.status === 'unknown' ? 'text-gray-400' : 'text-red-600'}`}>—</p>
                 )}
             </div>
 

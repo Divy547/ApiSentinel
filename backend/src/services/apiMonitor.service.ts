@@ -29,6 +29,7 @@ export function startApiMonitoringService() {
 
       const resuljs = await Promise.allSettled(
         apiConfigs.map(async (config) => {
+          const startedAt = Date.now();
           try {
             const result = await executeApiTest({
               method: config.method,
@@ -36,6 +37,7 @@ export function startApiMonitoringService() {
               headers: Object.fromEntries(config.headers || []),
               queryParams: Object.fromEntries(config.queryParams || []),
               body: config.body,
+              timeOutMs: config.timeOutMs,
             });
 
             const statusCode = result.statusCode;
@@ -63,7 +65,7 @@ export function startApiMonitoringService() {
               apiConfigId: config._id,
               isUp: false,
               statusCode: null,
-              responseTime: undefined,
+              responseTime: Date.now() - startedAt,
               error: err.message || "Unknown error",
               checkedAt: new Date(),
             });

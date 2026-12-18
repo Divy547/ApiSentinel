@@ -34,11 +34,13 @@ import { BarChart3 } from "lucide-react";
 
 
 
+type ApiStatus = "healthy" | "slow" | "down" | "unknown";
+
 type UiApiCard = {
     id: string; // ✅ Mongo ID is string
     name: string;
     method: string;
-    status: "healthy" | "slow" | "down";
+    status: ApiStatus;
     responseTime: number | null;
     sparklineData: number[];
 };
@@ -58,8 +60,8 @@ export default function Dashboard() {
 
     // ✅ classify uses dynamic threshold from settings
     const classify = useCallback(
-        (latest: any): "healthy" | "slow" | "down" => {
-            if (!latest) return "down";
+        (latest: any): ApiStatus => {
+            if (!latest) return "unknown"; // not checked yet
             if (latest.isUp === false) return "down";
             if ((latest.responseTime ?? 0) > settings.slowThresholdMs) return "slow";
             return "healthy";
@@ -75,8 +77,7 @@ export default function Dashboard() {
         } catch (error) {
             console.error("Dashboard loadConfigs failed:", error);
             show("error", "Failed to load API configurations.");
-            setConfigs([]);
-            return [];
+            return null; // keep showing the last good data
         }
     }, []);
 
@@ -135,13 +136,15 @@ export default function Dashboard() {
     // ✅ Combined reload function (clean)
     const reloadDashboard = useCallback(async () => {
         const data = await loadConfigs();
+        if (!data) return;
         await buildApiCards(data);
         await buildGlobalResponseTimeChart(data);
     }, [loadConfigs, buildApiCards, buildGlobalResponseTimeChart]);
 
     // ✅ auto refresh based on settings
     useEffect(() => {
-        let timer: any;
+        let timer: ReturnType<typeof setInterval> | undefined;
+        let cancelled = false;
 
         async function init() {
             setLoading(true);
@@ -151,18 +154,22 @@ export default function Dashboard() {
                 setLoading(false);
             }
 
+            if (cancelled) return; // unmounted or settings changed while loading
             timer = setInterval(() => {
                 reloadDashboard();
             }, settings.uiRefreshSec * 1000);
         }
 
         init();
-        return () => clearInterval(timer);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+        };
     }, [reloadDashboard, settings.uiRefreshSec]);
 
     // counts
     const counts = useMemo(() => {
-        const res = { healthy: 0, slow: 0, down: 0 };
+        const res = { healthy: 0, slow: 0, down: 0, unknown: 0 };
         for (const c of configs) {
             const s = classify(c.latest);
             res[s]++;
@@ -194,9 +201,10 @@ export default function Dashboard() {
     }, [configs]);
 
     const uptimePercent = useMemo(() => {
-        if (configs.length === 0) return null;
-        const up = configs.filter((c) => c.latest?.isUp).length;
-        return Math.round((up / configs.length) * 1000) / 10;
+        const checked = configs.filter((c) => c.latest);
+        if (checked.length === 0) return null;
+        const up = checked.filter((c) => c.latest.isUp).length;
+        return Math.round((up / checked.length) * 1000) / 10;
     }, [configs]);
 
     const uptimeData = useMemo(() => {
@@ -449,7 +457,7 @@ export default function Dashboard() {
 
                 {/* Uptime Chart */}
                 <ChartCard title="Uptime">
-                    {!hasApis ? (
+                    {uptimePercent === null ? (
                         <EmptyState
                             title="No uptime data"
                             description="Once you add APIs, uptime will be calculated automatically."

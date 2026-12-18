@@ -13,7 +13,7 @@ type SettingsContextValue = {
 
 const defaultSettings: AppSettings = {
   slowThresholdMs: 2000,
-  uiRefreshSec: 60,
+  uiRefreshSec: 30,
 };
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -29,8 +29,10 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       const data = await getSettings();
       setSettings({
         slowThresholdMs: data.slowThresholdMs ?? 2000,
-        uiRefreshSec: data.uiRefreshSec ?? 60,
+        uiRefreshSec: data.uiRefreshSec ?? 30,
       });
+    } catch (err) {
+      console.error("Failed to load settings, using defaults:", err);
     } finally {
       setLoading(false);
     }

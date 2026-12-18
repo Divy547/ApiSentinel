@@ -59,26 +59,35 @@ export default function APILogs() {
 
     // when API changes, fetch logs
     useEffect(() => {
+        let cancelled = false; // ignore a slow response for a previously selected API
+
         async function loadLogs() {
             if (selectedAPI === "all") {
                 setRawLogs([]);
+                setLoading(false);
                 return;
             }
 
             setLoading(true);
             try {
                 const logs = await getMonitorLogs(selectedAPI, 200);
+                if (cancelled) return;
                 setRawLogs(logs);
                 setCurrentPage(1);
             } catch (err) {
+                if (cancelled) return;
                 console.error(err);
+                setRawLogs([]);
                 show("error", "Failed to load logs.");
             } finally {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             }
         }
         loadLogs();
-    }, [selectedAPI]);
+        return () => {
+            cancelled = true;
+        };
+    }, [selectedAPI, show]);
 
     // map backend log -> UI status badge
     const computeBadgeStatus = (log: any): "healthy" | "slow" | "down" => {
@@ -114,7 +123,7 @@ export default function APILogs() {
             // ✅ Date filter now uses checkedAt ISO, NOT formatted timestamp
             if (fromDate) {
                 const logDate = new Date(log.checkedAt);
-                if (logDate < new Date(fromDate)) return false;
+                if (logDate < new Date(fromDate + "T00:00:00")) return false;
             }
             if (toDate) {
                 const logDate = new Date(log.checkedAt);
@@ -195,7 +204,10 @@ export default function APILogs() {
                                 <input
                                     type="date"
                                     value={fromDate}
-                                    onChange={(e) => setFromDate(e.target.value)}
+                                    onChange={(e) => {
+                                        setFromDate(e.target.value);
+                                        setCurrentPage(1);
+                                    }}
                                     className="w-full px-3 py-2 pl-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors text-sm"
                                 />
                                 <Calendar className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -205,7 +217,10 @@ export default function APILogs() {
                                 <input
                                     type="date"
                                     value={toDate}
-                                    onChange={(e) => setToDate(e.target.value)}
+                                    onChange={(e) => {
+                                        setToDate(e.target.value);
+                                        setCurrentPage(1);
+                                    }}
                                     className="w-full px-3 py-2 pl-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors text-sm"
                                 />
                                 <Calendar className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -371,6 +386,7 @@ export default function APILogs() {
                     </div>
                 )}
             </div>
+            <Toast toast={toast} onClose={close} />
         </div>
     );
 }

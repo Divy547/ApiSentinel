@@ -1,4 +1,3 @@
-import { response } from "express";
 import { Schema, model, Types } from "mongoose";
 
 const ApiMonitorLogSchema = new Schema({
@@ -26,5 +25,8 @@ const ApiMonitorLogSchema = new Schema({
         default: Date.now
     }
 })
+
+// Serves both the per-API log list and the latest-status lookup
+ApiMonitorLogSchema.index({ apiConfigId: 1, checkedAt: -1 });
 
 export const ApiMonitorLogModel = model('ApiMonitorLog', ApiMonitorLogSchema);

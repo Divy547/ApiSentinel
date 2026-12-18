@@ -219,7 +219,6 @@ export default function APIManagement() {
             {/* Modal */}
             {isModalOpen && (
                 <AddEditAPIModal
-                    open={isModalOpen}
                     api={editingAPI}
                     onClose={() => {
                         setIsModalOpen(false);
