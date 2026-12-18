@@ -1,8 +1,11 @@
+import http from 'node:http';
+import https from 'node:https';
+import type { Readable } from 'node:stream';
 import axios from 'axios';
 import type { AxiosResponse } from 'axios';
 import type { ApiTest } from '../types/apiTest.js';
 import { sanitizeHeaders } from '../utils/sanitizeHeaders.js';
-import { assertSafeUrl, BlockedUrlError } from '../utils/urlGuards.js';
+import { assertSafeUrl, BlockedUrlError, guardedLookup } from '../utils/urlGuards.js';
 
 type ApiErrorType =
   | 'TIMEOUT'
@@ -16,7 +19,54 @@ const MAX_REDIRECTS = 5;
 const REDIRECT_CODES = [301, 302, 303, 307, 308];
 const CREDENTIAL_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
 
+/** The most response body that is read. The rest is dropped, and nothing here is stored. */
+export const MAX_BODY_BYTES = 256 * 1024;
+
+// Connections resolve names through the guard, so they only reach the addresses it approved.
+const httpAgent = new http.Agent({ lookup: guardedLookup });
+const httpsAgent = new https.Agent({ lookup: guardedLookup });
+
 class TimeoutError extends Error {}
+
+function isStream(value: unknown): value is Readable {
+  return typeof (value as Readable | null)?.pipe === 'function';
+}
+
+/** Reads at most MAX_BODY_BYTES from the response, then drops the connection. */
+async function readCapped(data: unknown): Promise<{ text: string; truncated: boolean }> {
+  if (!isStream(data)) {
+    // Not a stream (a test double, or an empty body): use what we were given.
+    const text = data == null ? '' : typeof data === 'string' ? data : JSON.stringify(data);
+    return { text, truncated: false };
+  }
+  const chunks: Buffer[] = [];
+  let size = 0;
+  let truncated = false;
+  for await (const chunk of data) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    if (size + buf.length > MAX_BODY_BYTES) {
+      chunks.push(buf.subarray(0, MAX_BODY_BYTES - size));
+      truncated = true;
+      data.destroy();
+      break;
+    }
+    chunks.push(buf);
+    size += buf.length;
+  }
+  return { text: Buffer.concat(chunks).toString('utf8'), truncated };
+}
+
+function parseBody(text: string, contentType: unknown, truncated: boolean): unknown {
+  const looksJson = /json/i.test(String(contentType ?? '')) || /^\s*[[{]/.test(text);
+  if (looksJson && !truncated) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      /* not JSON after all: fall through to the text */
+    }
+  }
+  return text;
+}
 
 // Rejects when the deadline passes, covering DNS lookups as well as the request.
 function withDeadline<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -29,7 +79,13 @@ function withDeadline<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 // Redirects are followed by hand so that every hop goes through the URL guard.
-async function send(request: ApiTest, signal: AbortSignal): Promise<AxiosResponse> {
+interface Sent {
+  response: AxiosResponse;
+  rawBody: string;
+  bodyTruncated: boolean;
+}
+
+async function send(request: ApiTest, signal: AbortSignal): Promise<Sent> {
   let { method, url } = request;
   let params = request.queryParams;
   let data = method === 'GET' ? undefined : (request.body ?? undefined);
@@ -46,11 +102,18 @@ async function send(request: ApiTest, signal: AbortSignal): Promise<AxiosRespons
       data,
       signal,
       maxRedirects: 0,
+      responseType: 'stream', // so the body can be capped instead of buffered whole
+      httpAgent,
+      httpsAgent,
       validateStatus: () => true, // observe all responses
     });
 
     const location = response.headers.location;
-    if (!location || !REDIRECT_CODES.includes(response.status)) return response;
+    if (!location || !REDIRECT_CODES.includes(response.status)) {
+      const { text, truncated } = await readCapped(response.data);
+      return { response, rawBody: text, bodyTruncated: truncated };
+    }
+    if (isStream(response.data)) response.data.destroy();
     if (hop >= MAX_REDIRECTS) throw new Error('Too many redirects');
 
     const next = new URL(location, url);
@@ -80,13 +143,18 @@ export async function executeApiTest(request: ApiTest) {
   const timer = setTimeout(() => controller.abort(), timeout);
 
   try {
-    const response = await withDeadline(send(request, controller.signal), controller.signal);
+    const { response, rawBody, bodyTruncated } = await withDeadline(
+      send(request, controller.signal),
+      controller.signal
+    );
 
     return {
       success: true,                 // request executed successfully
       statusCode: response.status,   // real HTTP status
       responseTime: Date.now() - startTime,
-      data: response.data,
+      data: parseBody(rawBody, response.headers['content-type'], bodyTruncated),
+      rawBody,                       // the capped body as text, for the response checks
+      bodyTruncated,
       headers: response.headers,
       error: null
     };
@@ -99,6 +167,10 @@ export async function executeApiTest(request: ApiTest) {
       message = 'Request timed out';
     } else if (err instanceof BlockedUrlError) {
       type = 'BLOCKED_URL';
+    } else if (err?.code === 'ERR_BLOCKED_URL' || err?.cause?.code === 'ERR_BLOCKED_URL') {
+      // Raised by the connection-time DNS guard and wrapped by axios.
+      type = 'BLOCKED_URL';
+      message = 'Private or local addresses are not allowed';
     } else if (err?.request || err?.code) {
       type = 'NETWORK_ERROR';
       message = err.code ? `Network error (${err.code})` : 'Network error';
@@ -109,6 +181,8 @@ export async function executeApiTest(request: ApiTest) {
       statusCode: null,
       responseTime: Date.now() - startTime,
       data: null,
+      rawBody: '',
+      bodyTruncated: false,
       headers: null,
       error: { type, message }
     };
