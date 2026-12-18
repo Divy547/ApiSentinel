@@ -4,6 +4,7 @@ import testRoute from './routes/test.route.js';
 import apiConfigRoutes from './routes/apiConfig.route.js';
 import apiMonitorRoutes from "./routes/apiMonitorLog.route.js";
 import settingsRoute from "./routes/settings.route.js";
+import incidentRoutes from "./routes/incident.route.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -56,6 +57,7 @@ export function createApp(options: AppOptions = {}): Application {
   app.use("/api/settings", requireAuth, settingsRoute);
   app.use('/api/configs', requireAuth, apiConfigRoutes);
   app.use("/api/monitor", requireAuth, apiMonitorRoutes);
+  app.use("/api/incidents", requireAuth, incidentRoutes);
   app.use(errorHandler);
 
   return app;

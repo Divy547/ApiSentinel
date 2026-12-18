@@ -49,6 +49,8 @@ describe('logged-out requests', () => {
     ['put', '/api/configs/64b7f0f0f0f0f0f0f0f0f0f0'],
     ['delete', '/api/configs/64b7f0f0f0f0f0f0f0f0f0f0'],
     ['get', '/api/monitor/logs?apiConfigId=64b7f0f0f0f0f0f0f0f0f0f0'],
+    ['get', '/api/incidents'],
+    ['get', '/api/incidents/64b7f0f0f0f0f0f0f0f0f0f0'],
     ['get', '/api/settings'],
     ['put', '/api/settings'],
     ['post', '/api/test'],
