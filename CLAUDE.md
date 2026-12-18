@@ -99,4 +99,4 @@ Services:
 - The landing page promises "instant alerts", but alerts appear only on the dashboard; nothing is sent.
 - Dashboard "Uptime" is the share of APIs up right now, not uptime over time. "Average Response Time" plots the latest value of each API, not a time series.
 - There is no UI for testing an API on demand, though the backend supports it.
-- No frontend tests. CI exists but has not yet run on GitHub (nothing has been pushed since it was added).
+- No frontend tests. CI runs on every push and passed on 2026-12-18.

@@ -4,7 +4,7 @@ Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month
 
 **The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
 
-Status: Phase 0 in progress; the remaining Phase 0 items need the Render and GitHub dashboards. Prices and limits were checked on 2026-12-18.
+Status: Phase 0 done except deleting the old Render service and archiving the two old GitHub repos (both the owner's). Prices and limits were checked on 2026-12-18.
 
 ## Ground rules
 
@@ -35,7 +35,7 @@ Status: Phase 0 in progress; the remaining Phase 0 items need the Render and Git
 ## Phase 0: Foundation
 
 - [x] Check which GitHub repos the current deployments use (2026-12-18, see "Decisions" below)
-- [ ] Check in the Render dashboard why `apisentinel-backend-n0dh` was suspended. If Render flagged its outbound traffic, skip Render and go straight to Northflank
+- [x] Check in the Render dashboard why `apisentinel-backend-n0dh` was suspended (answered 2026-12-18: the owner suspended it, so Render did not flag it; Render stays the plan for now)
 - [ ] Keep that old service suspended, then delete it: it runs old code with the open `/dev/execute` endpoint
 - [x] Commit the 2026-12-18 bug fixes (commit `cc61c42`)
 - [x] Move to one repo, `ApiSentinel`: back up, then remove, the nested `.git` folders in `backend/` and `frontend/`. Their commits are already on GitHub, and their committed files match the main repo except for a README in `backend/` Done 2026-12-18; backup at `~/Projects/ApiSentinel-nested-git-backup-2026-12-18.tar.gz`
@@ -43,7 +43,7 @@ Status: Phase 0 in progress; the remaining Phase 0 items need the Render and Git
 - [x] Validate environment variables at startup, with a clear error when one is missing (`backend/src/config/env.ts`)
 - [x] Set up Vitest, Supertest and an in-memory MongoDB; port the checks used for the bug fixes (96 tests; the checks are in `backend/tests/`)
 - [x] Add a `docker-compose.yml` for local MongoDB and Redis
-- [x] Add GitHub Actions: type-check, lint, test and build on every push (written; its first run on GitHub is still to be seen, and the frontend `no-explicit-any` rule is a warning until Phase 11)
+- [x] Add GitHub Actions: type-check, lint, test and build on every push (first run green on GitHub, 2026-12-18; the frontend `no-explicit-any` rule is a warning until Phase 11)
 - [x] Add `GET /health`
 
 **Done when:** a fresh clone runs locally with one documented set of commands, and CI passes.
