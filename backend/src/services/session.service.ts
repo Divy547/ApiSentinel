@@ -13,6 +13,8 @@ export interface AuthContext {
   emailVerified: boolean;
   csrfToken: string;
   sessionId: string;
+  /** Set only when the request was authenticated with an API key (then csrfToken and sessionId are empty). */
+  apiKey?: { id: string; scope: 'read' | 'write' };
 }
 
 function hashToken(token: string): string {

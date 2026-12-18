@@ -1,10 +1,10 @@
 import { Schema, model } from 'mongoose';
 import { CHANNEL_TYPES } from './alertChannel.model.js';
 
-export const DELIVERY_KINDS = ['incident_opened', 'incident_resolved', 'test_alert', 'verify_email', 'password_reset'] as const;
+export const DELIVERY_KINDS = ['incident_opened', 'incident_resolved', 'test_alert', 'ssl_expiring', 'verify_email', 'password_reset'] as const;
 export type DeliveryKind = (typeof DELIVERY_KINDS)[number];
 /** Kinds that count against an account's daily alert email limit. */
-export const ALERT_KINDS: DeliveryKind[] = ['incident_opened', 'incident_resolved', 'test_alert'];
+export const ALERT_KINDS: DeliveryKind[] = ['incident_opened', 'incident_resolved', 'test_alert', 'ssl_expiring'];
 export const DELIVERY_STATUSES = ['pending', 'sent', 'failed', 'skipped'] as const;
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
@@ -19,6 +19,8 @@ const DeliverySchema = new Schema({
   channelName: { type: String, required: true },
   incidentId: { type: Schema.Types.ObjectId, ref: 'Incident' },
   apiConfigId: { type: Schema.Types.ObjectId, ref: 'ApiConfig' },
+  // ssl_expiring only: the expiry date of the certificate the warning is about.
+  certExpiresAt: { type: Date },
   status: { type: String, enum: DELIVERY_STATUSES, default: 'pending', required: true },
   attempts: { type: Number, default: 0 },
   // Why the last attempt failed, or why the delivery was skipped.

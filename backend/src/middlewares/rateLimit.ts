@@ -1,5 +1,6 @@
 import rateLimit from "express-rate-limit";
 import type { Request } from "express";
+import { hasBearer } from "./auth.js";
 
 export const apiRateLimiter = rateLimit({
     windowMs: 60 * 1000, // 1 minute
@@ -14,6 +15,17 @@ export const apiRateLimiter = rateLimit({
         success: false,
         error: 'Too many API test requests. Please slow down.'
     }
+});
+
+/** Importing reads and parses a large file, so it is limited per account (or per key owner). */
+export const importLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req: Request) => req.auth?.userId ?? req.ip ?? "unknown",
+    validate: { keyGeneratorIpFallback: false },
+    message: { message: 'Too many imports. Please slow down.' }
 });
 
 /** "Send test alert" buttons: each one sends real messages to real services. */
@@ -116,6 +128,47 @@ export function createAuthLimiters(limits: AuthLimits = DEFAULT_AUTH_LIMITS) {
         return email || req.ip || 'unknown';
       },
       validate: { keyGeneratorIpFallback: false },
+    }),
+  };
+}
+
+export interface ApiKeyLimits {
+  /** Requests per minute for one API key. */
+  perKeyPerMinute: number;
+  /** Rejected keys per address per 15 minutes, before that address is blocked for the rest of the window. */
+  failedPerIp: number;
+}
+
+export const DEFAULT_API_KEY_LIMITS: ApiKeyLimits = { perKeyPerMinute: 60, failedPerIp: 30 };
+
+/**
+ * Limits for requests made with an API key. `failed` runs before the key is checked and counts only
+ * rejected keys (requireSessionOrKey marks them), so it slows down guessing without touching honest use;
+ * `perKey` runs after it and is keyed by the key, so a script cannot use up another key's allowance.
+ * Both ignore requests that use a session.
+ */
+export function createApiKeyLimiters(limits: ApiKeyLimits = DEFAULT_API_KEY_LIMITS) {
+  const usesKey = hasBearer;
+  return {
+    failed: rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: limits.failedPerIp,
+      standardHeaders: true,
+      legacyHeaders: false,
+      skipSuccessfulRequests: true,
+      skip: (req) => !usesKey(req),
+      requestWasSuccessful: (_req, res) => !res.locals.apiKeyRejected,
+      message: tooMany,
+    }),
+    perKey: rateLimit({
+      windowMs: 60 * 1000,
+      limit: limits.perKeyPerMinute,
+      standardHeaders: true,
+      legacyHeaders: false,
+      skip: (req) => !req.auth?.apiKey,
+      keyGenerator: (req: Request) => req.auth!.apiKey!.id,
+      validate: { keyGeneratorIpFallback: false },
+      message: { message: 'Too many requests for this API key. Please slow down.' },
     }),
   };
 }

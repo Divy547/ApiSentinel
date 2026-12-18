@@ -194,7 +194,7 @@ export async function listDeliveries(req: Request, res: Response) {
   const filter: Record<string, unknown> = {
     userId: new Types.ObjectId(req.auth!.userId),
     // Verification and reset emails are not alerts.
-    kind: { $in: ['incident_opened', 'incident_resolved', 'test_alert'] },
+    kind: { $in: ['incident_opened', 'incident_resolved', 'test_alert', 'ssl_expiring'] },
   };
   if (incidentId !== undefined) {
     if (typeof incidentId !== 'string' || !Types.ObjectId.isValid(incidentId)) {

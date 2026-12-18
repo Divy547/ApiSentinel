@@ -22,6 +22,31 @@ drop the duplicate.
 
 The "recovered" alert goes only to channels that were told the monitor went down.
 
+## Maintenance windows
+
+A window (`/dashboard/maintenance`, or `/api/maintenance` with an API key) holds back the **down**
+alert of the monitors it covers (none listed = all). Checks keep running and the incident opens and
+is recorded as usual; the timeline gets an `alert_held` line. The incident stores `openAlertsHeldUntil`;
+the sweeper looks again every minute and sends the alert once no window covers the monitor any more
+(the window ended, was cancelled, or was shortened) **if the incident is still open**. An outage that
+ended inside the window is never alerted, and "recovered" alerts follow the usual rule (only to channels
+that heard "down"). Recovery alerts for outages announced before the window, test alerts and certificate
+warnings are not held. A window lasts at most 7 days; 20 upcoming or active windows per account.
+
+## Certificate warnings
+
+For `https` monitors, each check reads the certificate's expiry date from the connection (the first
+HTTPS address contacted, so a redirect to another host does not hide the monitored host's own
+certificate) and stores it on the monitor (`sslExpiresAt`). When 14, 7, 3 and 1 whole days are left a
+warning (`ssl_expiring`) goes to the monitor's channels, once per level and certificate: seeing a
+certificate for the first time with 2 days left sends one warning (level 3), not three. A renewed
+certificate (a new expiry date) starts the count again. `sslWarnings: false` on a monitor turns it off;
+`alertsEnabled: false` also silences it. Warnings count against the daily email limit.
+
+Dates are only readable when the API runs on Node (production: `node dist/server.js`). Under Bun
+(`bun run dev`) the TLS socket gives no certificate, so no warnings are produced in development.
+An expired certificate makes the check itself fail (a down check), so the warning is the only notice in advance.
+
 ## Channels
 
 | Type | Address | Notes |
@@ -41,7 +66,7 @@ every enabled channel of the account.
 
 | Header | Value |
 |---|---|
-| `X-Sentinel-Event` | `incident.opened`, `incident.resolved` or `test` |
+| `X-Sentinel-Event` | `incident.opened`, `incident.resolved`, `certificate.expiring` or `test` |
 | `X-Sentinel-Delivery` | unique id of this message, the same on every retry |
 | `X-Sentinel-Timestamp` | Unix time in seconds when it was signed |
 | `X-Sentinel-Signature` | `sha256=` and the hex HMAC-SHA256 of `<timestamp>.<raw body>` with the channel's signing secret |
@@ -57,10 +82,14 @@ Body:
     "id": "665f…", "status": "open", "cause": "HTTP 503",
     "startedAt": "2026-01-01T12:00:00.000Z", "openedAt": "2026-01-01T12:02:00.000Z", "resolvedAt": null
   },
+  "certificate": null,
   "url": "https://app.example.com/dashboard/incidents/665f…",
   "sentAt": "2026-01-01T12:02:01.000Z"
 }
 ```
+
+For `certificate.expiring`, `incident` is `null` and `certificate` is
+`{ "expiresAt": "2027-01-05T10:00:00.000Z", "daysLeft": 3 }`; `url` points to the monitor.
 
 Verify in Node:
 

@@ -78,11 +78,29 @@ function withDeadline<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+/**
+ * When the certificate the server presented expires, from the connection a response arrived on.
+ * Null for plain HTTP, or when the connection gives no usable date.
+ */
+export function certificateExpiry(response: Pick<AxiosResponse, 'request'>): Date | null {
+  const socket = response.request?.socket;
+  if (typeof socket?.getPeerCertificate !== 'function') return null;
+  try {
+    const validTo = socket.getPeerCertificate()?.valid_to;
+    const date = validTo ? new Date(validTo) : null;
+    return date && !Number.isNaN(date.getTime()) ? date : null;
+  } catch {
+    return null;
+  }
+}
+
 // Redirects are followed by hand so that every hop goes through the URL guard.
 interface Sent {
   response: AxiosResponse;
   rawBody: string;
   bodyTruncated: boolean;
+  /** The certificate of the first HTTPS address contacted: the monitored host, not wherever a redirect ends. */
+  certExpiresAt: Date | null;
 }
 
 async function send(request: ApiTest, signal: AbortSignal): Promise<Sent> {
@@ -90,6 +108,7 @@ async function send(request: ApiTest, signal: AbortSignal): Promise<Sent> {
   let params = request.queryParams;
   let data = method === 'GET' ? undefined : (request.body ?? undefined);
   let headers = sanitizeHeaders(request.headers);
+  let certExpiresAt: Date | null = null;
 
   for (let hop = 0; ; hop++) {
     await assertSafeUrl(url);
@@ -108,10 +127,13 @@ async function send(request: ApiTest, signal: AbortSignal): Promise<Sent> {
       validateStatus: () => true, // observe all responses
     });
 
+    // Read before the body: the connection may be closed once the body has been read.
+    if (certExpiresAt === null) certExpiresAt = certificateExpiry(response);
+
     const location = response.headers.location;
     if (!location || !REDIRECT_CODES.includes(response.status)) {
       const { text, truncated } = await readCapped(response.data);
-      return { response, rawBody: text, bodyTruncated: truncated };
+      return { response, rawBody: text, bodyTruncated: truncated, certExpiresAt };
     }
     if (isStream(response.data)) response.data.destroy();
     if (hop >= MAX_REDIRECTS) throw new Error('Too many redirects');
@@ -143,7 +165,7 @@ export async function executeApiTest(request: ApiTest) {
   const timer = setTimeout(() => controller.abort(), timeout);
 
   try {
-    const { response, rawBody, bodyTruncated } = await withDeadline(
+    const { response, rawBody, bodyTruncated, certExpiresAt } = await withDeadline(
       send(request, controller.signal),
       controller.signal
     );
@@ -155,6 +177,7 @@ export async function executeApiTest(request: ApiTest) {
       data: parseBody(rawBody, response.headers['content-type'], bodyTruncated),
       rawBody,                       // the capped body as text, for the response checks
       bodyTruncated,
+      certExpiresAt,                 // when the HTTPS certificate expires; null for HTTP
       headers: response.headers,
       error: null
     };
@@ -183,6 +206,7 @@ export async function executeApiTest(request: ApiTest) {
       data: null,
       rawBody: '',
       bodyTruncated: false,
+      certExpiresAt: null,
       headers: null,
       error: { type, message }
     };

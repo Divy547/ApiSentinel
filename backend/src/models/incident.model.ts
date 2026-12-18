@@ -3,8 +3,9 @@ import { Schema, model } from 'mongoose';
 export const INCIDENT_STATUSES = ['open', 'resolved'] as const;
 // first_failure: the check that started the streak; opened: the threshold was reached;
 // alert_sent: a notification went out; alert_failed: one could not be delivered;
+// alert_held: the down alert waits for a maintenance window to end;
 // recovered: the monitor answered well again.
-export const INCIDENT_EVENT_TYPES = ['first_failure', 'opened', 'alert_sent', 'alert_failed', 'recovered'] as const;
+export const INCIDENT_EVENT_TYPES = ['first_failure', 'opened', 'alert_sent', 'alert_failed', 'alert_held', 'recovered'] as const;
 
 /** Events kept per incident. A long outage must not grow the document without limit. */
 export const MAX_INCIDENT_EVENTS = 50;
@@ -35,6 +36,9 @@ const IncidentSchema = new Schema({
   // retries incidents where this is still missing, so a crash right after the incident was
   // saved cannot lose the alert.
   openAlertsQueuedAt: { type: Date },
+  // Set while a maintenance window holds back the down alert: when that window was due to end. The sweeper
+  // looks again then (or at once if the window is cancelled), and sends the alert if the outage goes on.
+  openAlertsHeldUntil: { type: Date },
   resolveAlertsQueuedAt: { type: Date },
 });
 

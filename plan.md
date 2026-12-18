@@ -4,7 +4,7 @@ Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month
 
 **The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
 
-Status: Phase 0 complete (2026-12-18). Phases 1-8 are built and tested locally; the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
+Status: Phase 0 complete (2026-12-18). Phases 1-9 are built and tested locally (Phase 10 was dropped on 2026-12-19; Phase 11 is next); the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
 
 ## Ground rules
 
@@ -27,7 +27,7 @@ Status: Phase 0 complete (2026-12-18). Phases 1-8 are built and tested locally; 
 | 7 | Live updates | 2, 4 |
 | 8 | Public status page | 4, 6 |
 | 9 | API keys, docs and small extras | 3 |
-| 10 | AI incident summary | 4 |
+| 10 | ~~AI incident summary~~ (dropped 2026-12-19) | - |
 | 11 | Frontend redesign and launch | all |
 
 **If time runs short:** phases 0-7 and 11 are the core. Phases 8-10 can be cut without breaking anything.
@@ -160,16 +160,18 @@ Email verification and password reset need email, so they are in Phase 5.
 
 ## Phase 9: API keys, docs and extras
 
-- [ ] Create and revoke API keys; store only a hash, show the key once
-- [ ] Read-only and read-write keys, rate-limited per key
-- [ ] OpenAPI spec with a hosted docs page
-- [ ] SSL certificate expiry warnings
-- [ ] Maintenance windows that pause alerts
-- [ ] Import monitors from a Postman collection or OpenAPI file
+- [x] Create and revoke API keys; store only a hash, show the key once
+- [x] Read-only and read-write keys, rate-limited per key
+- [x] OpenAPI spec with a hosted docs page
+- [x] SSL certificate expiry warnings
+- [x] Maintenance windows that pause alerts
+- [x] Import monitors from a Postman collection or OpenAPI file
 
-**Done when:** a script can create a monitor using only the docs and a key.
+**Done when:** a script can create a monitor using only the docs and a key. **Checked 2026-12-19:** with a throwaway database, `curl` signed up, made a key, and created a monitor from the example in `/api/openapi.json` using only the key; a read-only key got 403. `tests/openapi.test.ts` repeats this and validates every answer against the document.
 
-## Phase 10: AI incident summary
+## Phase 10: AI incident summary (dropped 2026-12-19)
+
+Not built: it adds a third-party dependency and a prompt-injection surface without helping the core story. The list below is kept only as a record of what was planned.
 
 - [ ] One small provider interface, so the model can be swapped with an environment variable
 - [ ] Send only incident facts: timings, status codes, error types and failed rules. Never send headers, secrets, full URLs or response bodies
@@ -224,7 +226,6 @@ Target: **$0 a month**.
 | Keep-awake ping | cron-job.org | Free, up to once a minute | - |
 | Database | MongoDB Atlas Free | 0.5 GB, 100 operations/second | Shorter retention |
 | Email | Brevo | 300 a day | Resend: 100 a day, 3,000 a month |
-| AI summary | Groq | 100 requests a day per model | Gemini free tier, or Claude Haiku 5.5 at about $0.0003 per summary |
 | CI | GitHub Actions | Free for public repos | - |
 
 **Limits of running on Render:**

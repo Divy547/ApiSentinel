@@ -9,12 +9,13 @@ import { IncidentModel } from '../models/incident.model.js';
 import { UserModel } from '../models/user.model.js';
 import type { NotificationJobData } from '../queue/notificationQueue.js';
 import { withTimeout } from '../utils/withTimeout.js';
-import { discordPayload, emailFor, slackPayload, webhookPayload } from './alertMessages.js';
+import { discordPayload, emailFor, formatTime, slackPayload, webhookPayload } from './alertMessages.js';
 import type { AlertContent } from './alertMessages.js';
 import { passwordResetEmail, verificationEmail } from './authEmails.js';
 import { DeliveryError, DeliverySkipped } from './deliveryError.js';
 import { sendEmail } from './mail.service.js';
 import { addIncidentEvent } from './incident.service.js';
+import { activeWindowFor } from './maintenance.service.js';
 import { decryptValue, encryptValue, SecretsError } from './secrets.service.js';
 import { postJson, signPayload } from './webhookSender.js';
 
@@ -91,6 +92,7 @@ interface NewAlertDelivery {
   channel: { _id: Types.ObjectId; type: any; name: string };
   incidentId?: Types.ObjectId;
   apiConfigId?: Types.ObjectId;
+  certExpiresAt?: Date;
 }
 
 /** Alert emails the account was sent, or is about to be sent, in the last 24 hours. */
@@ -127,6 +129,7 @@ async function createAlertDelivery(input: NewAlertDelivery) {
       channelName: input.channel.name,
       incidentId: input.incidentId,
       apiConfigId: input.apiConfigId,
+      certExpiresAt: input.certExpiresAt,
       status,
       lastError,
     });
@@ -149,6 +152,25 @@ export async function dispatchIncidentAlerts(
   const incident = await IncidentModel.findById(incidentId).lean();
   if (!incident || incident[flag]) return 0;
   if (kind === 'incident_resolved' && incident.status !== 'resolved') return 0;
+
+  if (kind === 'incident_opened') {
+    const window = await activeWindowFor(incident.userId, incident.apiConfigId);
+    if (window) {
+      // Hold the alert back. The incident itself stays open and visible; the sweeper tries again when the window ends.
+      const first = await IncidentModel.updateOne({ _id: incident._id, openAlertsHeldUntil: { $exists: false } }, { $set: { openAlertsHeldUntil: window.endsAt } });
+      if (first.modifiedCount === 1) {
+        await addIncidentEvent(incident._id, 'alert_held', `Down alert held back: maintenance window "${window.name}" until ${formatTime(window.endsAt)}`);
+      } else {
+        await IncidentModel.updateOne({ _id: incident._id }, { $set: { openAlertsHeldUntil: window.endsAt } }); // the window was extended
+      }
+      return 0;
+    }
+    if (incident.status === 'resolved' && incident.openAlertsHeldUntil) {
+      // It was held, and the outage ended before the window did: there is nothing left to warn about.
+      await IncidentModel.updateOne({ _id: incident._id, openAlertsQueuedAt: { $exists: false } }, { $set: { openAlertsQueuedAt: new Date() } });
+      return 0;
+    }
+  }
 
   const [config, user] = await Promise.all([
     ApiConfigModel.findById(incident.apiConfigId).select('alertsEnabled alertChannelIds').lean(),
@@ -178,6 +200,24 @@ export async function dispatchIncidentAlerts(
   const pending = await DeliveryModel.find({ incidentId: incident._id, kind, status: 'pending' }).select('_id').lean();
   await Promise.all(pending.map((d) => enqueueDelivery(String(d._id))));
   return pending.length;
+}
+
+/**
+ * Creates and queues a "certificate expires soon" warning on each channel the monitor's alerts use.
+ * Called once per warning level and certificate (see certificate.service.ts), so it is not deduplicated here.
+ */
+export async function dispatchCertificateAlerts(
+  config: { _id: Types.ObjectId; userId: Types.ObjectId; alertsEnabled?: boolean | null; alertChannelIds?: Types.ObjectId[] | null },
+  certExpiresAt: Date
+): Promise<number> {
+  if (config.alertsEnabled === false) return 0;
+  const created: string[] = [];
+  for (const channel of await channelsFor(config.userId, config)) {
+    const delivery = await createAlertDelivery({ userId: config.userId, kind: 'ssl_expiring', channel, apiConfigId: config._id, certExpiresAt });
+    if (delivery) created.push(String(delivery._id));
+  }
+  await Promise.all(created.map(enqueueDelivery));
+  return created.length;
 }
 
 /** Saves an email with a one-time link (verification or password reset) and queues it. */
@@ -211,6 +251,19 @@ async function loadContent(d: InstanceType<typeof DeliveryModel>): Promise<Alert
       monitorName: config?.name ?? 'your monitor',
       monitorId: d.apiConfigId ? String(d.apiConfigId) : undefined,
       link: `${appUrl()}/dashboard/alerts`,
+    };
+  }
+  if (d.kind === 'ssl_expiring') {
+    const config = d.apiConfigId ? await ApiConfigModel.findById(d.apiConfigId).select('name').lean() : null;
+    if (!config || !d.certExpiresAt) throw new DeliverySkipped('The monitor was deleted');
+    return {
+      ...base,
+      kind: 'ssl_expiring',
+      monitorName: config.name,
+      monitorId: String(d.apiConfigId),
+      certExpiresAt: d.certExpiresAt,
+      daysLeft: Math.max(0, Math.floor((d.certExpiresAt.getTime() - Date.now()) / DAY_MS)),
+      link: `${appUrl()}/dashboard/monitors/${d.apiConfigId}`,
     };
   }
   const incident = d.incidentId ? await IncidentModel.findById(d.incidentId).lean() : null;
@@ -294,6 +347,7 @@ const KIND_WORDS: Partial<Record<DeliveryKind, string>> = {
   incident_opened: 'down',
   incident_resolved: 'recovery',
   test_alert: 'test',
+  ssl_expiring: 'certificate',
 };
 
 /** Records how a delivery ended. Only the process that moves it out of "pending" writes to the timeline. */
@@ -387,7 +441,11 @@ export async function sweepNotifications(now = new Date()): Promise<{ dispatched
 
   const opened = await IncidentModel.find({
     openAlertsQueuedAt: { $exists: false },
-    openedAt: { $gte: new Date(now.getTime() - SWEEP_WINDOW_MS), $lte: new Date(now.getTime() - SWEEP_SETTLE_MS) },
+    $or: [
+      { openedAt: { $gte: new Date(now.getTime() - SWEEP_WINDOW_MS), $lte: new Date(now.getTime() - SWEEP_SETTLE_MS) } },
+      // Held back by a maintenance window: look again, whatever the age of the incident, until the window is long over.
+      { openAlertsHeldUntil: { $gte: new Date(now.getTime() - SWEEP_WINDOW_MS) } },
+    ],
   })
     .select('_id')
     .limit(SWEEP_BATCH)

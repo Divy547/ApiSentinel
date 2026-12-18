@@ -14,7 +14,7 @@ import { channelsForMonitor, sendTestAlerts } from '../services/notification.ser
 
 // Only these fields can be set by a client. Anything else, above all userId, is ignored.
 // `headers` and `rules` are validated separately in readEditable.
-const EDITABLE_FIELDS = ['name', 'method', 'url', 'queryParams', 'body', 'timeOutMs', 'intervalMin', 'failuresToOpen', 'successesToClose', 'alertsEnabled'] as const;
+const EDITABLE_FIELDS = ['name', 'method', 'url', 'queryParams', 'body', 'timeOutMs', 'intervalMin', 'failuresToOpen', 'successesToClose', 'alertsEnabled', 'sslWarnings'] as const;
 
 type Editable = { ok: true; fields: Record<string, unknown> } | { ok: false; message: string };
 
@@ -23,7 +23,7 @@ type Editable = { ok: true; fields: Record<string, unknown> } | { ok: false; mes
  * clears them) and `headers` are encrypted; a header value of "********" keeps the saved
  * value, which is looked up in `existing`.
  */
-function readEditable(source: unknown, configId: string, existing?: { headers?: unknown }): Editable {
+export function readEditable(source: unknown, configId: string, existing?: { headers?: unknown }): Editable {
   const body = (source && typeof source === 'object' ? source : {}) as Record<string, unknown>;
   const fields: Record<string, unknown> = Object.fromEntries(
     EDITABLE_FIELDS.filter((k) => k in body).map((k) => [k, body[k]])

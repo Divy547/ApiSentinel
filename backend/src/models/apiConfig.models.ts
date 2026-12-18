@@ -93,6 +93,11 @@ const ApiConfigSchema = new Schema(
     // `alertChannelIds`, when set, narrows that to the listed channels.
     alertsEnabled: { type: Boolean, default: true },
     alertChannelIds: { type: [Schema.Types.ObjectId], default: undefined },
+    // Warn before the HTTPS certificate expires (see certificate.service.ts). The expiry date is read
+    // from the connection on each check; sslWarnedLevel remembers which warning was sent for it.
+    sslWarnings: { type: Boolean, default: true },
+    sslExpiresAt: { type: Date },
+    sslWarnedLevel: { type: Number },
     // A paused monitor keeps its history but is not checked.
     paused: {
       type: Boolean,

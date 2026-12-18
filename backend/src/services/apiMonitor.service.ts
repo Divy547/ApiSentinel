@@ -5,6 +5,7 @@ import { decryptHeaders } from "./configSecrets.js";
 import { evaluateRules } from "./checkRules.js";
 import { evaluateIncident } from "./incident.service.js";
 import { dispatchIncidentAlerts } from "./notification.service.js";
+import { handleCertificate } from "./certificate.service.js";
 import { publishLiveEvent } from "./liveEvents.service.js";
 import type { Rules, RuleFailure } from "./checkRules.js";
 
@@ -32,6 +33,7 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
   let error: string | null;
   let rawBody = "";
   let bodyTruncated = false;
+  let certExpiresAt: Date | null = null;
   try {
     const result = await executeApiTest({
       method: config.method,
@@ -46,6 +48,7 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
     error = result.error?.message || null;
     rawBody = result.rawBody;
     bodyTruncated = result.bodyTruncated;
+    certExpiresAt = result.certExpiresAt ?? null;
   } catch (err: any) {
     statusCode = null;
     responseTime = Date.now() - startedAt;
@@ -96,6 +99,10 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
     error,
     checkedAt: checkedAt.toISOString(),
   });
+  // A problem with the certificate warning must not fail the check that was already saved.
+  await handleCertificate(config, certExpiresAt).catch((err) =>
+    console.error("Could not process the certificate of a monitor:", err instanceof Error ? err.message : err)
+  );
   await evaluateAndAlert(config);
   return { status: "recorded", isUp, statusCode, responseTime };
 }

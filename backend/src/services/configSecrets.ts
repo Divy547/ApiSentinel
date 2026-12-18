@@ -79,5 +79,6 @@ export function serializeConfig<T extends object>(doc: T): Omit<T, 'headers'> & 
     ? (doc as any).toObject({ flattenMaps: true })
     : { ...doc };
   plain.headers = Object.fromEntries(entries(plain.headers).map(([name]) => [name, MASK]));
+  delete plain.sslWarnedLevel; // internal bookkeeping
   return plain;
 }
