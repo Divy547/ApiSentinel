@@ -281,7 +281,7 @@ describe('the profile', () => {
     const bob = await createTestUser('bob@example.com');
     const named = await as(app, ada).patch('/api/auth/me').send({ name: 'Ada', email: 'x@example.com', emailVerified: true });
     expect(named.status).toBe(200);
-    expect(named.body.user).toEqual({ id: ada.id, email: 'ada@example.com', emailVerified: false, name: 'Ada', timeZone: null });
+    expect(named.body.user).toEqual({ id: ada.id, email: 'ada@example.com', emailVerified: false, name: 'Ada', timeZone: null, demo: false });
     const zoned = await as(app, ada).patch('/api/auth/me').send({ timeZone: 'Europe/Paris' });
     expect(zoned.body.user).toMatchObject({ name: 'Ada', timeZone: 'Europe/Paris' });
     expect((await UserModel.findById(bob.id))!.name).toBeUndefined();

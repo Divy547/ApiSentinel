@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
+    "@sentry/node": "11.28.0",
     "axios": "^1.13.2",
     "bullmq": "^6.7.16",
     "cookie-parser": "^1.4.7",

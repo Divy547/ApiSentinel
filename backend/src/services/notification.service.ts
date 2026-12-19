@@ -1,4 +1,5 @@
 import type { Queue } from 'bullmq';
+import { log } from '../utils/logger.js';
 import { Types } from 'mongoose';
 import { appUrl, maxAlertEmailsPerDay } from '../config/notifyConfig.js';
 import { AlertChannelModel } from '../models/alertChannel.model.js';
@@ -53,7 +54,7 @@ export async function enqueueDelivery(deliveryId: string): Promise<void> {
       'Redis did not answer in time'
     );
   } catch (err) {
-    console.warn('Could not queue a notification; the sweeper will retry:', err instanceof Error ? err.message : err);
+    log.warn('Could not queue a notification; the sweeper will retry', { err });
   }
 }
 

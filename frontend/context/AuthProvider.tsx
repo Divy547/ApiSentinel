@@ -12,6 +12,8 @@ type AuthContextValue = {
   user: AuthUser | null;
   login: (email: string, password: string) => Promise<void>;
   signup: (details: SignupDetails) => Promise<void>;
+  /** Signs in to the shared, read-only demo account. */
+  openDemo: () => Promise<void>;
   /** Saves the name or time zone. Throws when the server refuses. */
   updateProfile: (changes: { name?: string; timeZone?: string }) => Promise<void>;
   logout: () => Promise<void>;
@@ -69,6 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       login: async (email, password) => accept(await authApi.login(email, password)),
       signup: async (details) => accept(await authApi.signup(details)),
+      openDemo: async () => accept(await authApi.openDemo()),
       updateProfile: async (changes) => setUser(await authApi.updateProfile(changes)),
       refresh,
       logout: async () => {

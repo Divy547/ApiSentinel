@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { DEMO_SESSION_TTL_MS, DEMO_USER_ID, demoUrl, isDemo } from '../config/demo.js';
 import { UserModel } from '../models/user.model.js';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from '../services/password.service.js';
 import {
@@ -17,6 +18,7 @@ import {
   VERIFY_EMAIL_TTL_MS,
 } from '../services/authTokens.service.js';
 import { isTimeZone, profileName, profileTimeZone } from '../validation/profile.js';
+import { reportError } from '../utils/errorTracking.js';
 import { queueAuthEmail, sentAuthEmailRecently } from '../services/notification.service.js';
 
 /** Do not send a second email of the same kind to one account within this time. */
@@ -46,7 +48,7 @@ const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
-function cookieOptions() {
+function cookieOptions(maxAge = SESSION_TTL_MS) {
   return {
     httpOnly: true,
     // The browser only talks to the frontend origin (API calls are proxied through it),
@@ -54,7 +56,7 @@ function cookieOptions() {
     sameSite: 'lax' as const,
     secure: process.env.NODE_ENV === 'production',
     path: '/',
-    maxAge: SESSION_TTL_MS,
+    maxAge,
   };
 }
 
@@ -73,11 +75,12 @@ const accountView = (user: AccountFields) => ({
   emailVerified: Boolean(user.emailVerifiedAt),
   name: user.name ?? null,
   timeZone: user.timeZone ?? null,
+  demo: isDemo(user.id),
 });
 
-async function startSession(res: Response, user: AccountFields, status: number) {
-  const { token, csrfToken } = await createSession(user.id);
-  res.cookie(SESSION_COOKIE, token, cookieOptions());
+async function startSession(res: Response, user: AccountFields, status: number, ttlMs = SESSION_TTL_MS) {
+  const { token, csrfToken } = await createSession(user.id, ttlMs);
+  res.cookie(SESSION_COOKIE, token, cookieOptions(ttlMs));
   res.status(status).json({ user: accountView(user), csrfToken });
 }
 
@@ -114,7 +117,7 @@ export async function signup(req: Request, res: Response) {
   try {
     await sendVerificationEmail(user.id);
   } catch (err) {
-    console.error('Could not queue the verification email:', err instanceof Error ? err.message : err);
+    reportError('Could not queue the verification email', err);
   }
   await startSession(res, user, 201);
 }
@@ -136,6 +139,13 @@ export async function login(req: Request, res: Response) {
   await startSession(res, user, 200);
 }
 
+/** POST /api/auth/demo: opens the shared, read-only demo account. No password, and no login form leads to it. */
+export async function openDemo(_req: Request, res: Response) {
+  const user = demoUrl() ? await UserModel.findById(DEMO_USER_ID) : null;
+  if (!user) return res.status(503).json({ message: 'The demo is not available right now' });
+  await startSession(res, user, 200, DEMO_SESSION_TTL_MS);
+}
+
 export async function logout(req: Request, res: Response) {
   await deleteSession(req.cookies?.[SESSION_COOKIE]);
   const { maxAge: _maxAge, ...options } = cookieOptions();
@@ -146,7 +156,7 @@ export async function logout(req: Request, res: Response) {
 export async function me(req: Request, res: Response) {
   const auth = req.auth!;
   res.json({
-    user: { id: auth.userId, email: auth.email, emailVerified: auth.emailVerified, name: auth.name, timeZone: auth.timeZone },
+    user: { id: auth.userId, email: auth.email, emailVerified: auth.emailVerified, name: auth.name, timeZone: auth.timeZone, demo: isDemo(auth.userId) },
     csrfToken: auth.csrfToken,
   });
 }
@@ -188,7 +198,7 @@ export async function forgotPassword(req: Request, res: Response) {
   if (!parsed.success) return res.status(400).json({ message: 'Enter a valid email address' });
 
   const user = await UserModel.findOne({ email: parsed.data });
-  if (user && !(await sentAuthEmailRecently(user.id, 'password_reset', AUTH_EMAIL_COOLDOWN_MS))) {
+  if (user && !isDemo(user.id) && !(await sentAuthEmailRecently(user.id, 'password_reset', AUTH_EMAIL_COOLDOWN_MS))) {
     const token = await createAuthToken(user.id, 'reset_password', RESET_PASSWORD_TTL_MS);
     await queueAuthEmail(user.id, 'password_reset', token);
   }

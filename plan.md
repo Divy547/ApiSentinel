@@ -4,7 +4,7 @@ Goal: turn API Sentinel into a portfolio-grade full-stack project, at $0 a month
 
 **The story it should tell:** a worker checks APIs on schedule, detects an incident, alerts the user, and updates the dashboard live.
 
-Status: Phase 0 complete (2026-12-18). Phases 1-9 are built and tested locally (Phase 10 was dropped on 2026-12-19; round 1 of Phase 11, the redesign, is built on `phase-11-redesign` and launch work has not started); the Atlas migration and the Render/Vercel deployment wait on the owner (steps in `docs/deployment.md`). Prices and limits were checked on 2026-12-18.
+Status: Phase 0 complete (2026-12-18). Phases 1-9 and 11 are built and deployed (Phase 10 was dropped on 2026-12-19). What is left is the week of observation after the launch on 2026-12-19. Prices and limits were checked on 2026-12-18.
 
 ## Ground rules
 
@@ -65,7 +65,7 @@ Status: Phase 0 complete (2026-12-18). Phases 1-9 are built and tested locally (
 Deploy only after the tasks above, so the backend is never public without login:
 
 - [x] Create a new Render free web service from `ApiSentinel`, with root directory `backend` (done by the owner 2026-12-19: https://apisentinel-sdk0.onrender.com, Docker runtime)
-- [ ] Add a cron-job.org job that calls `/health` every 10 minutes to keep it awake
+- [x] Add a cron-job.org job that calls `/health` every 10 minutes to keep it awake (done by the owner 2026-12-19)
 - [x] Create one new Vercel project from `ApiSentinel`, root directory `frontend` (https://api-sentinel547.vercel.app, 2026-12-19). [ ] Deleting the old Vercel projects is still open, and permanent
 
 **Done when:** two accounts see completely separate data, logged-out requests get a 401, and the new Vercel site works with the new Render backend.
@@ -185,7 +185,7 @@ Not built: it adds a third-party dependency and a prompt-injection surface witho
 
 ## Phase 11: Frontend redesign and launch (last)
 
-Direction: petrol and apricot, light and dark, glass panels, problems first. Built on the branch `phase-11-redesign` (2026-12-19), not merged or deployed yet.
+Direction: petrol and apricot, light and dark, glass panels, problems first. Merged and deployed 2026-12-19.
 
 **Round 1: redesign and account improvements (built)**
 - [x] Colours, type and status styles as design tokens (`frontend/app/globals.css`), a light and a dark theme with a switch
@@ -202,12 +202,12 @@ Direction: petrol and apricot, light and dark, glass panels, problems first. Bui
 - [x] Accessibility checked with axe on every page in both themes, plus keyboard and reduced-motion support
 - [x] Playwright tests for the main flow: sign up, add monitor, outage, alert, recovery (`frontend/e2e`, also in CI)
 
-**Launch (a later round, not started)**
-- [ ] Read-only demo account with sample data
-- [ ] Structured logs and error tracking for API Sentinel itself
-- [ ] Decide whether Render has been steady enough or to move to Northflank (card needed)
-- [ ] Production deployment, then one week of observation
-- [ ] Rewrite the README: live demo, screenshots, architecture diagram, key decisions
+**Launch (2026-12-19)**
+- [x] Read-only demo account: sample APIs served by the backend itself, checked by the real worker, with 30 days of generated history
+- [x] Structured logs with request ids, and error tracking through Sentry. [ ] Owner: create the Sentry projects and set `SENTRY_DSN` (Render) and `NEXT_PUBLIC_SENTRY_DSN` (Vercel); until then errors are only logged
+- [x] Hosting: **stay on Render**. It costs nothing, needs no card, the keep-awake ping works, and the design already survives its weak points (restarts, Redis losing its data). Move to Northflank if the week of observation shows missed checks or more than one unexplained restart
+- [x] Production deployment. [ ] One week of observation, until 2026-12-26
+- [x] README rewritten: live demo, screenshots, architecture diagram, key decisions
 
 **Done when:** a recruiter can open the live link, use the demo and understand the architecture from the README.
 
@@ -247,7 +247,7 @@ Recheck all limits before Phase 2 and before launch. Free plans change often.
 
 Made on 2026-12-18:
 
-1. **Hosting:** Render Free while building, kept awake by a ping, with the API and worker in one process. Northflank Sandbox for the public launch, unless Render proves steady enough. Azure for Students is the fallback.
+1. **Hosting:** Render Free while building, kept awake by a ping, with the API and worker in one process. Northflank Sandbox for the public launch, unless Render proves steady enough (decided 2026-12-19: stay on Render, see Phase 11). Azure for Students is the fallback.
 2. **Repos:** merge the three into `ApiSentinel`.
 3. **Retention:** delete raw logs after 7 days; keep hourly summaries for 90 days. Build the summaries and take a backup before turning on deletion.
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronsUpDown, Database, Globe, LogOut, Moon, Plus, Sun, TriangleAlert } from "lucide-react";
 import { useTheme } from "next-themes";
+import { DemoNotice } from "@/components/account/DemoNotice";
 import { NameCard } from "@/components/account/NameCard";
 import { UserAvatar } from "@/components/account/UserAvatar";
 import { VerifyNotice } from "@/components/account/VerifyNotice";
@@ -142,10 +143,13 @@ function AccountMenu() {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton size="lg" tooltip={displayName(user)} aria-label={`Account menu for ${displayName(user)}`}>
+            <SidebarMenuButton size="lg" tooltip={displayName(user)}>
               <UserAvatar user={user} />
               <span className="grid flex-1 text-left leading-tight">
-                <span className="truncate font-semibold text-foreground">{displayName(user)}</span>
+                <span className="truncate font-semibold text-foreground">
+                  <span className="sr-only">Account menu for </span>
+                  {displayName(user)}
+                </span>
                 {user.name && <span className="truncate text-xs">{user.email}</span>}
               </span>
               <ChevronsUpDown className="ml-auto size-4" aria-hidden />
@@ -199,6 +203,7 @@ function LiveState() {
 function Header({ section }: { section: NavItem }) {
   const crumb = useCrumb();
   const { add } = useMonitorActions();
+  const { user } = useAuth();
   return (
     <header className="sticky top-0 z-10 flex h-14 items-center gap-2 rounded-t-xl border-b bg-background/80 px-4 backdrop-blur-xl">
       <SidebarTrigger className="-ml-1" />
@@ -226,10 +231,12 @@ function Header({ section }: { section: NavItem }) {
       </Breadcrumb>
       <div className="ml-auto flex shrink-0 items-center gap-4">
         <LiveState />
-        <Button size="sm" onClick={add}>
-          <Plus />
-          Add API
-        </Button>
+        {!user?.demo && (
+          <Button size="sm" onClick={add}>
+            <Plus />
+            Add API
+          </Button>
+        )}
       </div>
     </header>
   );
@@ -262,6 +269,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <SidebarInset className="min-w-0 border bg-background/85 backdrop-blur-xl">
           <Header section={section} />
           <div className="mx-auto grid w-full max-w-6xl gap-5 p-4 sm:p-6">
+            <DemoNotice />
             <VerifyNotice />
             <NameCard />
             {children}

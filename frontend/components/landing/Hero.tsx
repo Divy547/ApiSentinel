@@ -5,6 +5,7 @@ import { MotionConfig } from "motion/react";
 import { Logo } from "@/components/common/Logo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { Button } from "@/components/ui/button";
+import { useDemo } from "@/components/account/useDemo";
 import { useAuth } from "@/context/AuthProvider";
 import { LiquidGradient } from "./LiquidGradient";
 import { NightCard } from "./NightCard";
@@ -14,6 +15,7 @@ import { useOutage } from "./useOutage";
 export function Hero() {
   const { level, ...outage } = useOutage();
   const loggedIn = useAuth().status === "authenticated";
+  const demo = useDemo();
   return (
     <MotionConfig reducedMotion="user">
       <div className="still relative overflow-hidden">
@@ -47,10 +49,17 @@ export function Hero() {
                 <Button size="lg" className="h-12 px-6 text-base" asChild>
                   <Link href={loggedIn ? "/dashboard" : "/signup"}>{loggedIn ? "Open the dashboard" : "Start monitoring"}</Link>
                 </Button>
-                <Button size="lg" variant="secondary" className="h-12 px-6 text-base" asChild>
-                  <a href="#how">See how it works</a>
-                </Button>
+                {loggedIn ? (
+                  <Button size="lg" variant="secondary" className="h-12 px-6 text-base" asChild>
+                    <a href="#how">See how it works</a>
+                  </Button>
+                ) : (
+                  <Button size="lg" variant="secondary" className="h-12 px-6 text-base" onClick={demo.open} disabled={demo.opening}>
+                    {demo.opening ? "Opening the demo…" : "Look around the demo"}
+                  </Button>
+                )}
               </div>
+              {!loggedIn && <p className="mt-3 text-sm">The demo needs no account.</p>}
             </div>
             <NightCard {...outage} />
           </div>

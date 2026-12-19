@@ -9,6 +9,7 @@ import alertRoutes from "./routes/alert.route.js";
 import statsRoutes from "./routes/stats.route.js";
 import eventsRoutes from "./routes/events.route.js";
 import { createPublicStatusRouter, statusPageRouter } from "./routes/statusPage.route.js";
+import { requestLog } from "./middlewares/requestLog.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -17,6 +18,7 @@ import { hasBearer, originCheck, requireAuth, requireSessionOrKey } from "./midd
 import { createApiKeyLimiters, DEFAULT_API_KEY_LIMITS, DEFAULT_AUTH_LIMITS, importLimiter } from "./middlewares/rateLimit.js";
 import type { ApiKeyLimits, AuthLimits } from "./middlewares/rateLimit.js";
 import apiKeyRoutes from "./routes/apiKey.route.js";
+import { createDemoRouter } from "./routes/demo.route.js";
 import maintenanceRoutes from "./routes/maintenance.route.js";
 import { createDocsRouter } from "./routes/docs.route.js";
 import { importMonitors } from "./controllers/import.controller.js";
@@ -46,6 +48,7 @@ export interface AppOptions {
 
 export function createApp(options: AppOptions = {}): Application {
   const app: Application = express();
+  app.use(requestLog);
 
   app.use(
     cors({
@@ -89,6 +92,7 @@ export function createApp(options: AppOptions = {}): Application {
 
   // The API description and its docs page: public.
   app.use("/api", createDocsRouter());
+  app.use("/api/demo", createDemoRouter());
   app.use("/api/auth", createAuthRouter(options.authLimits ?? DEFAULT_AUTH_LIMITS));
   // Everything below needs a logged-in user, and every query is scoped to that user.
   app.use('/api', testRoute);

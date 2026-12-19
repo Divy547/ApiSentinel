@@ -30,6 +30,7 @@ const api = spawn(process.execPath, [path.join(out, "server.js")], {
     ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     CLIENT_ORIGIN: `http://localhost:${WEB_PORT}`,
     ALLOW_PRIVATE_TARGETS: "true", // the watched API and the webhook receiver run on this machine
+    DEMO_URL: `http://localhost:${API_PORT}`,
     EMAIL_PROVIDER: "log",
   },
   stdio: ["ignore", "pipe", "inherit"],

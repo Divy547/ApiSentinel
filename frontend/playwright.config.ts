@@ -27,11 +27,10 @@ export default defineConfig({
   webServer: [
     { command: "node e2e/api.mjs", url: `${api}/health`, timeout: 180_000, gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 } },
     {
-      // A build remembers BACKEND_URL, so only CI makes one; locally the app's own .next is left alone.
       command: process.env.CI ? `next build && next start -p ${WEB_PORT}` : `next dev -p ${WEB_PORT}`,
       url: `${web}/login`,
       timeout: 180_000,
-      env: { BACKEND_URL: api, NEXT_PUBLIC_STREAM_URL: api, PATH: `node_modules/.bin:${process.env.PATH}` },
+      env: { NEXT_DIST_DIR: ".next-e2e", BACKEND_URL: api, NEXT_PUBLIC_STREAM_URL: api, PATH: `node_modules/.bin:${process.env.PATH}` },
     },
   ],
 });

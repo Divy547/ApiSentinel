@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { SessionModel } from '../models/session.model.js';
+import { isDemo } from '../config/demo.js';
 import { UserModel } from '../models/user.model.js';
 
 export const SESSION_COOKIE = 'sid';
@@ -24,10 +25,10 @@ function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export async function createSession(userId: string) {
+export async function createSession(userId: string, ttlMs = SESSION_TTL_MS) {
   const token = randomBytes(32).toString('base64url');
   const csrfToken = randomBytes(32).toString('base64url');
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  const expiresAt = new Date(Date.now() + ttlMs);
   await SessionModel.create({ tokenHash: hashToken(token), userId, csrfToken, expiresAt });
   return { token, csrfToken, expiresAt };
 }
@@ -47,7 +48,7 @@ export async function resolveSession(token: unknown): Promise<AuthContext | null
     return null;
   }
 
-  if (session.expiresAt.getTime() - Date.now() < RENEW_BELOW_MS) {
+  if (!isDemo(user.id) && session.expiresAt.getTime() - Date.now() < RENEW_BELOW_MS) {
     session.expiresAt = new Date(Date.now() + SESSION_TTL_MS);
     await session.save();
   }

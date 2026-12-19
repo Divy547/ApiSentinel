@@ -82,6 +82,13 @@ const schema = z.object({
     .default(20),
   // Public address of the frontend, used in links inside emails. Defaults to the first CLIENT_ORIGIN.
   APP_URL: z.string().trim().url({ error: 'APP_URL must be a full URL such as https://app.example.com' }).optional(),
+  // Where errors of this server are reported. Unset = they are only logged.
+  SENTRY_DSN: z.url({ error: 'SENTRY_DSN must be the address Sentry shows for the project' }).optional(),
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent'], { error: 'LOG_LEVEL must be debug, info, warn, error or silent' }).default('info'),
+  // Public address of this API, for the read-only demo account: its monitors call sample APIs served here.
+  // Render sets RENDER_EXTERNAL_URL by itself. Neither = no demo; "off" also removes an existing one.
+  DEMO_URL: z.union([z.literal('off'), z.url({ protocol: /^https?$/ })], { error: 'DEMO_URL must be a full URL such as https://api.example.com, or "off"' }).optional(),
+  RENDER_EXTERNAL_URL: z.string().optional(),
   // Raw check logs older than this many days are deleted by MongoDB once expiry is on (summaries last 90 days).
   LOG_RETENTION_DAYS: z.coerce
     .number({ error: 'LOG_RETENTION_DAYS must be a number' })

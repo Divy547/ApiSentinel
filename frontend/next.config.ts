@@ -6,6 +6,8 @@ import type { NextConfig } from "next";
 const backendUrl = (process.env.BACKEND_URL || "http://localhost:3001").replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
+  // The browser tests build into a folder of their own, so they never replace the one in use.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${backendUrl}/api/:path*` }];
   },

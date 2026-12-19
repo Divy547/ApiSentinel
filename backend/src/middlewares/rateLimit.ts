@@ -46,6 +46,8 @@ export interface AuthLimits {
   loginPerIp: number;
   /** Failed-or-not login attempts per email per 15 minutes. */
   loginPerEmail: number;
+  /** Demo sessions opened per IP per 15 minutes. */
+  demoPerIp?: number;
   /** Password reset requests per IP per hour. */
   forgotPerIp?: number;
   /** Password reset requests per email address per hour. */
@@ -76,6 +78,13 @@ export function createAuthLimiters(limits: AuthLimits = DEFAULT_AUTH_LIMITS) {
     loginByIp: rateLimit({
       windowMs: 15 * 60 * 1000,
       limit: limits.loginPerIp,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: tooMany,
+    }),
+    demo: rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: limits.demoPerIp ?? 20,
       standardHeaders: true,
       legacyHeaders: false,
       message: tooMany,

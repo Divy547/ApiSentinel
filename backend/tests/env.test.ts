@@ -23,7 +23,15 @@ describe('loadEnv', () => {
       MAX_ALERT_EMAILS_PER_USER_PER_DAY: 20,
       LOG_RETENTION_DAYS: 7,
       ENFORCE_LOG_RETENTION: false,
+      LOG_LEVEL: 'info',
     });
+  });
+
+  it('checks the demo, error tracking and log settings', () => {
+    expect(loadEnv({ ...valid, DEMO_URL: 'off', SENTRY_DSN: 'https://key@o1.ingest.sentry.io/2', LOG_LEVEL: 'warn' })).toMatchObject({ DEMO_URL: 'off', LOG_LEVEL: 'warn' });
+    expect(() => loadEnv({ ...valid, DEMO_URL: 'api.example.com' })).toThrow(/DEMO_URL/);
+    expect(() => loadEnv({ ...valid, SENTRY_DSN: 'key' })).toThrow(/SENTRY_DSN/);
+    expect(() => loadEnv({ ...valid, LOG_LEVEL: 'loud' })).toThrow(/LOG_LEVEL/);
   });
 
   it('checks the log retention settings', () => {

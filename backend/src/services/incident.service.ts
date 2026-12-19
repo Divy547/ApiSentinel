@@ -23,6 +23,14 @@ interface LogLike {
   checkedAt: Date;
 }
 
+export const openedMessage = (threshold: number) =>
+  threshold === 1 ? 'The check failed, and one failure is enough for this API' : `${threshold} checks in a row failed`;
+
+export const recoveredMessage = (threshold: number) =>
+  threshold === 1
+    ? 'The monitor answered correctly again'
+    : `The monitor answered correctly again (confirmed by ${threshold} checks in a row)`;
+
 /** A short reason for a failed check, for example "HTTP 503" or the network error. */
 export function describeFailure(log: LogLike): string {
   const reason = log.error || (log.statusCode ? `HTTP ${log.statusCode}` : 'Check failed');
@@ -69,10 +77,7 @@ export async function evaluateIncident(config: IncidentConfig): Promise<Incident
         events: {
           type: 'recovered',
           at: firstGood.checkedAt,
-          message:
-            successesToClose === 1
-              ? 'The monitor answered correctly again'
-              : `The monitor answered correctly again (confirmed by ${successesToClose} checks in a row)`,
+          message: recoveredMessage(successesToClose),
         },
       },
     },
@@ -120,7 +125,7 @@ async function openIncident(config: IncidentConfig): Promise<IncidentChange> {
         {
           type: 'opened',
           at: now,
-          message: threshold === 1 ? 'The check failed, and one failure is enough for this API' : `${threshold} checks in a row failed`,
+          message: openedMessage(threshold),
         },
       ],
     });

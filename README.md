@@ -1,124 +1,106 @@
-# API Sentinel 🚨
+# API Sentinel
 
-API Sentinel is a developer-focused **API testing, monitoring, and observability platform** designed to help teams build reliable APIs with confidence.
+API Sentinel watches HTTP APIs. It calls each one on a schedule, checks the answer, opens an incident when it keeps failing, and tells you by email, Discord, Slack or webhook.
 
-Modern applications rely heavily on APIs, but issues like unexpected downtime, slow response times, broken endpoints, or silent failures can be difficult to detect early. API Sentinel addresses this problem by providing a centralized system to **test APIs, monitor their health, track performance metrics, and analyze failures** in real time.
+**[Open the live demo](https://api-sentinel547.vercel.app)** and choose "Look around the demo". It needs no account. It watches five sample APIs, one of which breaks on purpose.
 
-The project is built with a clear separation between the frontend and backend, allowing independent development while maintaining a unified codebase in a single repository.
+![The dashboard of the demo account](docs/images/dashboard-dark.png)
 
----
+## What it does
 
-## 🚀 Getting started
+- **Checks** every 1, 5, 15 or 30 minutes. You decide what a good answer is: the status, a time limit, text in the body, or a value in the JSON.
+- **Incidents** open after several failures in a row and close after several good checks, each with a timeline of what happened.
+- **Alerts** by email, Discord, Slack or signed webhook. Each alert is created once per channel and retried if the service at the other end is down.
+- **History** of uptime and response time for 24 hours, 7 days and 30 days.
+- **Live updates**: the dashboard changes the moment a check finishes.
+- **Public status page** that never shows addresses or error texts, plus a badge.
+- **Also**: maintenance windows, certificate warnings, import from Postman and OpenAPI, and API keys with [documentation](https://api-sentinel547.vercel.app/api/docs).
 
-You need [Bun](https://bun.sh) and Docker (for a local MongoDB and Redis).
+| An incident | The landing page |
+|---|---|
+| ![An incident with its timeline](docs/images/incident-light.png) | ![The landing page](docs/images/landing-light.png) |
+
+## How it works
+
+```mermaid
+flowchart LR
+  browser([Browser])
+  subgraph vercel [Vercel]
+    web[Next.js site]
+  end
+  subgraph render [Render, one process or two]
+    api[Express API]
+    worker[Check worker]
+  end
+  redis[(Redis: job queue, live events)]
+  mongo[(MongoDB: all data)]
+  target([Your APIs])
+  channels([Email, Discord, Slack, webhook])
+
+  browser -- pages and /api --> web -- forwards /api --> api
+  browser -. live event stream .-> api
+  api --> mongo
+  api -- schedules --> redis
+  redis -- due checks --> worker
+  worker -- calls --> target
+  worker -- results, incidents --> mongo
+  worker -- alerts --> channels
+  worker -. events .-> redis -. events .-> api
+```
+
+1. Every active API has its own repeating job in a BullMQ queue.
+2. The worker runs the check, stores the result and looks at the last few results to open or close an incident.
+3. An incident creates one delivery per alert channel, and a second queue sends them.
+4. Every minute the results are summed up per hour. The charts read only these sums, so the raw results can be deleted after 7 days.
+
+## Decisions worth explaining
+
+| Decision | Why |
+|---|---|
+| MongoDB is the only source of truth; Redis may lose everything | The free Redis forgets its data on every restart. The worker rebuilds all schedules and unsent alerts from MongoDB. |
+| Unique indexes instead of locks | A check per time slot, an open incident per API and an alert per channel can each exist only once, even with two workers or a retry after a crash. |
+| Incidents are worked out from stored results, never counted in memory | A restart or a repeated job reaches the same answer. |
+| Hourly sums are recomputed, never added to | Running the job twice gives the same numbers. |
+| The site forwards `/api` to the backend | The session cookie stays first-party although the two run on different domains. |
+| The event stream uses a ticket that works once, for 30 seconds | It cannot go through the site's proxy, so the browser opens it on the API directly, where it has no cookie. |
+| The demo calls sample APIs that this server provides | Its checks, incidents and alerts run through the real system. Only the history from before the demo existed is generated. |
+
+**Security.** Passwords use Argon2id. Session tokens and API keys are stored only as hashes. Saved header values are encrypted with AES-256-GCM. Requests that change something need a CSRF token. Checks refuse private network addresses, and test the address again when the connection is made, so a changed DNS answer cannot get around it.
+
+## Tests
+
+696 backend tests run against a real MongoDB (in memory) and Redis. 16 browser tests run the whole system: sign up, add an API, break it, get the alert, see it recover. GitHub Actions runs all of them, the type checks and lint on every push.
+
+## Built with
+
+TypeScript, Next.js 16, React 19, Tailwind 4, shadcn/ui, Express 5, MongoDB, BullMQ and Redis, Vitest, Playwright.
+
+## Run it yourself
+
+You need [Bun](https://bun.sh), Node 24 and Docker.
 
 ```bash
-# 1. Start MongoDB and Redis (if a port is taken: MONGO_PORT=27018 REDIS_PORT=6380 docker compose up -d)
-docker compose up -d
+docker compose up -d          # MongoDB and Redis (ports taken? MONGO_PORT=27018 REDIS_PORT=6380)
 
-# 2. Backend, on http://localhost:3001
-cd backend
-cp .env.example .env        # defaults match docker-compose.yml and the frontend example
-                            # if you used another REDIS_PORT, set REDIS_URL to match
-bun install
-bun run dev
+cd backend                    # http://localhost:3001
+cp .env.example .env          # then set ENCRYPTION_KEY: openssl rand -base64 32
+bun install && bun run dev
 
-# 3. Frontend, on http://localhost:3000 (in a second terminal)
-cd frontend
+cd frontend                   # in a second terminal: http://localhost:3000
 cp .env.example .env.local
-bun install
-bun run dev
+bun install && bun run dev
 ```
 
-Open http://localhost:3000 and sign up. Every monitor belongs to an account. The frontend forwards `/api/*` to the backend (`BACKEND_URL`), so the session cookie stays first-party. See `docs/deployment.md` for hosting.
-
-The backend runs the API and the check worker in one process by default. To run them apart, start the API with `RUN_WORKER=false` and a second process with `RUN_API=false`, or try the two-container setup with `docker compose --profile app up --build`.
-
-The backend refuses to start, and lists every problem, if an environment variable is missing or invalid. See `backend/.env.example` for what each one does.
-
-`GET /health` on the backend returns `{ "status": "ok", "db": "up" }`.
-
-### Checks
-
-CI (`.github/workflows/ci.yml`) runs these on every push. Run them yourself before pushing:
+For the demo account, set `DEMO_URL=http://localhost:3001` and `ALLOW_PRIVATE_TARGETS=true` in `backend/.env`.
 
 ```bash
-cd backend  && bun run typecheck && bun run test && bun run build
-cd frontend && node_modules/.bin/tsc --noEmit && bun run lint && bun run build
-cd frontend && bun run test:e2e   # the whole app in a browser, on throwaway databases (needs Redis)
+cd backend  && bun run typecheck && bun run test      # queue tests need a Redis on port 6380, see below
+cd frontend && node_modules/.bin/tsc --noEmit && bun run lint && bun run test:e2e
+docker run -d -p 127.0.0.1:6380:6379 redis:7-alpine   # the Redis for the tests
 ```
 
-Backend tests run against a throwaway in-memory MongoDB. The first run downloads a `mongod` binary (about 170 MB). Queue tests also need a real Redis: set `TEST_REDIS_URL`, or start one on the default test address with `docker run -d -p 127.0.0.1:6380:6379 redis:7-alpine`.
+## More
 
----
-
-## 🔍 Problem Statement
-
-Developers often face challenges such as:
-- APIs failing silently without alerts
-- Difficulty in tracking historical API performance
-- No single dashboard to monitor multiple APIs
-- Manual testing that does not scale
-
-API Sentinel aims to solve these challenges by offering:
-- Structured API testing
-- Continuous monitoring
-- Performance insights
-- A clean and intuitive dashboard
-
----
-
-## 🎯 Project Goals
-
-- Provide a centralized dashboard for API monitoring
-- Enable easy API testing and validation
-- Track response time, uptime, and error rates
-- Help developers identify issues before they impact users
-- Maintain a scalable and modular architecture
-
----
-
-## 🧩 High-Level Architecture
-
-The project follows a **monorepo structure** with two main components:
-
-- **Frontend**: Handles the user interface, dashboards, and visual analytics
-- **Backend**: Manages API logic, monitoring services, data processing, and persistence
-
-This structure keeps concerns separated while allowing smooth collaboration within a single repository.
-
----
-
-## 📁 Folder Structure
-
-```
-ApiSentinel/
-├── backend/                 Express 5 + Mongoose, TypeScript (ESM)
-│   ├── src/
-│   │   ├── config/          Environment validation
-│   │   ├── controllers/     Request handling
-│   │   ├── db/              MongoDB connection
-│   │   ├── middlewares/     Error handler, rate limiting
-│   │   ├── models/          Mongoose schemas
-│   │   ├── routes/          Route definitions
-│   │   ├── services/        Request runner and the monitoring cron job
-│   │   ├── types/
-│   │   ├── utils/           URL guard (SSRF protection), validators
-│   │   ├── app.ts           Express app
-│   │   └── server.ts        Startup
-│   └── tests/               Vitest + Supertest
-├── frontend/                Next.js 16 (App Router), React 19, Tailwind 4
-│   ├── app/                 Routes
-│   ├── components/ui/       Screens and components
-│   ├── context/             Settings provider
-│   └── services/            API calls (axios)
-├── .github/workflows/       CI
-├── docker-compose.yml       Local MongoDB and Redis
-└── plan.md                  Build plan
-```
-
----
-
-## 📌 Conclusion
-
-API Sentinel is a scalable foundation for building a full-fledged API monitoring and testing platform. Its modular architecture, clean separation of concerns, and developer-centric approach make it suitable for hackathons, academic projects, and future production-ready enhancements.
+- [Deployment](docs/deployment.md)
+- [Alerts and webhook signatures](docs/alerts.md)
+- [The build plan](plan.md), phase by phase

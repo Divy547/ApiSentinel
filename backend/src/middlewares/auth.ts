@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { isDemo } from '../config/demo.js';
 import { resolveSession, SESSION_COOKIE } from '../services/session.service.js';
 import { resolveApiKey } from '../services/apiKey.service.js';
 
@@ -11,9 +12,13 @@ function sameToken(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
+/** The only requests that may change something in a demo session: leaving it, and opening live updates. */
+const DEMO_MAY_POST = new Set(['/api/auth/logout', '/api/events/ticket']);
+
 /**
  * Requires a valid session cookie, and on state-changing methods a matching X-CSRF-Token
  * header. Responds 401 when logged out and 403 when the CSRF token is missing or wrong.
+ * The demo account is read-only, and this is the one place that enforces it.
  */
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
   const auth = await resolveSession(req.cookies?.[SESSION_COOKIE]);
@@ -23,6 +28,9 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     const sent = req.get('x-csrf-token');
     if (!sent || !sameToken(sent, auth.csrfToken)) {
       return res.status(403).json({ message: 'Invalid or missing CSRF token' });
+    }
+    if (isDemo(auth.userId) && !DEMO_MAY_POST.has(req.baseUrl + req.path)) {
+      return res.status(403).json({ message: 'The demo is read-only. Create an account to make changes.' });
     }
   }
 

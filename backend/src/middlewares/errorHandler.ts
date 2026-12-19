@@ -1,8 +1,9 @@
 import type { NextFunction, Request, Response } from "express";
 import mongoose from "mongoose";
+import { reportError } from "../utils/errorTracking.js";
 
 // Express 5 forwards rejected async handlers here.
-export function errorHandler(err: any, _req: Request, res: Response, next: NextFunction) {
+export function errorHandler(err: any, req: Request, res: Response, next: NextFunction) {
   if (res.headersSent) return next(err);
 
   if (err instanceof mongoose.Error.ValidationError || err instanceof mongoose.Error.CastError) {
@@ -13,6 +14,6 @@ export function errorHandler(err: any, _req: Request, res: Response, next: NextF
     return res.status(err.status).json({ message: err.message });
   }
 
-  console.error(err);
+  reportError("Request failed", err, { requestId: res.locals.requestId, method: req.method, route: req.baseUrl + (req.route?.path ?? "") });
   return res.status(500).json({ message: "Internal server error" });
 }

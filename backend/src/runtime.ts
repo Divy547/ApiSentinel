@@ -3,11 +3,14 @@ import mongoose from 'mongoose';
 import app from './app.js';
 import type { Env } from './config/env.js';
 import { connectMongo } from './db/mongo.js';
+import { log } from './utils/logger.js';
+import { reportError } from './utils/errorTracking.js';
 import { createMonitorQueue, createRedisConnection } from './queue/monitorQueue.js';
 import { createMonitorWorker } from './queue/worker.js';
 import { createNotificationQueue } from './queue/notificationQueue.js';
 import { createNotificationWorker } from './queue/notificationWorker.js';
 import { pendingRollup, runRollup } from './services/rollup.service.js';
+import { maintainDemo } from './services/demo.service.js';
 import { ensureLogRetention } from './services/retention.service.js';
 import { logRetentionDays } from './config/retention.js';
 import { setActiveNotificationQueue, sweepNotifications } from './services/notification.service.js';
@@ -18,6 +21,7 @@ import { SseHub, setActiveSseHub } from './services/sseHub.js';
 const RECONCILE_EVERY_MS = 5 * 60 * 1000;
 const NOTIFICATION_SWEEP_EVERY_MS = 60 * 1000;
 const ROLLUP_EVERY_MS = 60 * 1000;
+const DEMO_EVERY_MS = 24 * 60 * 60 * 1000;
 
 export interface Runtime {
   /** Stops taking new work, lets running checks finish, then closes every connection. */
@@ -32,7 +36,8 @@ export async function startRuntime(env: Env): Promise<Runtime> {
   await connectMongo(env.MONGO_URI);
 
   const queueConnection = createRedisConnection(env.REDIS_URL);
-  queueConnection.on('error', (err) => console.error('Redis error:', err.message));
+  // Redis reconnects by itself and says so on every attempt, so these are warnings.
+  queueConnection.on('error', (err) => log.warn('Redis error', { err }));
   const queue = createMonitorQueue(queueConnection, env.QUEUE_PREFIX);
   const scheduler = new MonitorScheduler(queue);
   setActiveScheduler(scheduler);
@@ -52,10 +57,12 @@ export async function startRuntime(env: Env): Promise<Runtime> {
   let reconcileTimer: NodeJS.Timeout | undefined;
   let sweepTimer: NodeJS.Timeout | undefined;
   let rollupTimer: NodeJS.Timeout | undefined;
+  let demoTimer: NodeJS.Timeout | undefined;
+  let demoRun: Promise<void> | undefined;
 
   if (env.RUN_WORKER) {
     workerConnection = createRedisConnection(env.REDIS_URL);
-    workerConnection.on('error', (err) => console.error('Redis error:', err.message));
+    workerConnection.on('error', (err) => log.warn('Redis error', { err }));
     worker = createMonitorWorker({
       connection: workerConnection,
       prefix: env.QUEUE_PREFIX,
@@ -67,9 +74,9 @@ export async function startRuntime(env: Env): Promise<Runtime> {
     const reconcile = async () => {
       try {
         const { added, removed } = await scheduler.reconcile();
-        if (added || removed) console.log(`Schedules reconciled: ${added} added or fixed, ${removed} removed`);
+        if (added || removed) log.info('Schedules reconciled', { added, removed });
       } catch (err) {
-        console.error('Schedule reconcile failed:', err instanceof Error ? err.message : err);
+        reportError('Schedule reconcile failed', err);
       }
     };
     await reconcile();
@@ -82,10 +89,10 @@ export async function startRuntime(env: Env): Promise<Runtime> {
       try {
         const { dispatched, requeued, gaveUp } = await sweepNotifications();
         if (dispatched || requeued || gaveUp) {
-          console.log(`Notifications swept: ${dispatched} incidents, ${requeued} re-queued, ${gaveUp} given up`);
+          log.info('Notifications swept', { dispatched, requeued, gaveUp });
         }
       } catch (err) {
-        console.error('Notification sweep failed:', err instanceof Error ? err.message : err);
+        reportError('Notification sweep failed', err);
       }
     };
     await sweep();
@@ -97,22 +104,38 @@ export async function startRuntime(env: Env): Promise<Runtime> {
     const rollup = async () => {
       try {
         const result = await runRollup();
-        if (result.backfill) console.log(`Hourly summaries built: ${result.hours} hours for ${result.monitors} monitors`);
+        if (result.backfill) log.info('Hourly summaries built', { hours: result.hours, monitors: result.monitors });
       } catch (err) {
-        console.error('Rollup failed:', err instanceof Error ? err.message : err);
+        reportError('Rollup failed', err);
       }
     };
     void rollup().then(async () => {
       if (!env.ENFORCE_LOG_RETENTION) return;
       try {
-        console.log(await ensureLogRetention(logRetentionDays()));
+        log.info(await ensureLogRetention(logRetentionDays()));
       } catch (err) {
-        console.error('Log retention not applied:', err instanceof Error ? err.message : err);
+        reportError('Log retention not applied', err);
       }
     });
     rollupTimer = setInterval(rollup, ROLLUP_EVERY_MS);
     rollupTimer.unref();
-    console.log(`Worker started (concurrency ${env.WORKER_CONCURRENCY})`);
+
+    // The demo account, in the background: making its sample history takes a few seconds.
+    const demo = async () => {
+      try {
+        const result = await maintainDemo();
+        if (result === 'created' || result === 'removed') {
+          log.info('Demo account changed', { result });
+          await reconcile();
+        }
+      } catch (err) {
+        reportError('Demo account not maintained', err);
+      }
+    };
+    demoRun = demo();
+    demoTimer = setInterval(() => (demoRun = demo()), DEMO_EVERY_MS);
+    demoTimer.unref();
+    log.info('Worker started', { concurrency: env.WORKER_CONCURRENCY });
   }
 
   if (env.RUN_API) {
@@ -125,11 +148,11 @@ export async function startRuntime(env: Env): Promise<Runtime> {
         (event) => activeHub.publish(event),
         () => activeHub.resyncAll()
       )
-      .catch((err) => console.error('Live updates unavailable:', err instanceof Error ? err.message : err));
+      .catch((err) => log.warn('Live updates unavailable', { err }));
     app.set('trust proxy', env.TRUST_PROXY);
     await new Promise<void>((resolve) => {
       server = app.listen(env.PORT, () => {
-        console.log(`Server running at http://localhost:${env.PORT}`);
+        log.info('Server running', { port: env.PORT });
         resolve();
       });
     });
@@ -142,6 +165,7 @@ export async function startRuntime(env: Env): Promise<Runtime> {
         if (reconcileTimer) clearInterval(reconcileTimer);
         if (sweepTimer) clearInterval(sweepTimer);
         if (rollupTimer) clearInterval(rollupTimer);
+        if (demoTimer) clearInterval(demoTimer);
         // Event streams stay open for as long as the browser likes, so they would hold up close().
         hub?.closeAll();
         if (server) {
@@ -151,6 +175,7 @@ export async function startRuntime(env: Env): Promise<Runtime> {
         // close() waits for checks that are running right now to finish.
         await worker?.close();
         await pendingRollup()?.catch(() => {});
+        await demoRun;
         await notificationWorker?.close();
         await queue.close();
         await notificationQueue.close();

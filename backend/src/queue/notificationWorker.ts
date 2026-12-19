@@ -1,4 +1,5 @@
 import { Worker } from 'bullmq';
+import { log } from '../utils/logger.js';
 import type { Redis } from 'ioredis';
 import { processDelivery } from '../services/notification.service.js';
 import { NOTIFICATION_QUEUE } from './notificationQueue.js';
@@ -21,8 +22,8 @@ export function createNotificationWorker({ connection, prefix, concurrency = 5 }
     { connection, prefix, concurrency, lockDuration: 60_000 }
   );
   worker.on('failed', (job, err) => {
-    console.warn(`Notification ${job?.data.deliveryId} failed (attempt ${job?.attemptsMade}), will retry:`, err.message);
+    log.warn('Notification failed, will retry', { deliveryId: job?.data.deliveryId, attempt: job?.attemptsMade, err });
   });
-  worker.on('error', (err) => console.error('Notification worker error:', err.message));
+  worker.on('error', (err) => log.warn('Notification worker error', { err }));
   return worker;
 }

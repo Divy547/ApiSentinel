@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { DEMO_MAX_STREAMS, isDemo } from '../config/demo.js';
 import { getActiveLiveEventBus, TICKET_TTL_SECONDS } from '../services/liveEvents.service.js';
 import { getActiveSseHub } from '../services/sseHub.js';
 
@@ -31,7 +32,8 @@ export async function openStream(req: Request, res: Response) {
     return res.status(503).json({ message: 'Live updates are not available' });
   }
   if (!userId) return res.status(401).json({ message: 'Invalid or expired ticket' });
-  if (!hub.attach(userId, req, res)) {
+  // Every demo visitor is the same account, so it gets more room than a normal one.
+  if (!hub.attach(userId, req, res, isDemo(userId) ? DEMO_MAX_STREAMS : undefined)) {
     return res.status(429).json({ message: 'Too many open live connections' });
   }
 }

@@ -1,4 +1,6 @@
 import { ApiConfigModel } from "../models/apiConfig.models.js";
+import { reportError } from "../utils/errorTracking.js";
+import { log } from "../utils/logger.js";
 import { ApiMonitorLogModel } from "../models/apiMonitorLog.model.js";
 import { executeApiTest } from "./apiExecuter.js";
 import { decryptHeaders } from "./configSecrets.js";
@@ -101,7 +103,7 @@ export async function checkMonitor(configId: string, slot?: Date): Promise<Check
   });
   // A problem with the certificate warning must not fail the check that was already saved.
   await handleCertificate(config, certExpiresAt).catch((err) =>
-    console.error("Could not process the certificate of a monitor:", err instanceof Error ? err.message : err)
+    reportError("Could not process the certificate of a monitor", err, { monitorId: String(config._id) })
   );
   await evaluateAndAlert(config);
   return { status: "recorded", isUp, statusCode, responseTime };
@@ -125,6 +127,6 @@ async function evaluateAndAlert(config: Parameters<typeof evaluateIncident>[0]) 
   try {
     await dispatchIncidentAlerts(change.incidentId, change.action === "opened" ? "incident_opened" : "incident_resolved");
   } catch (err) {
-    console.error("Could not queue alerts for an incident; the sweeper will retry:", err instanceof Error ? err.message : err);
+    log.warn("Could not queue alerts for an incident; the sweeper will retry", { err, incidentId: change.incidentId });
   }
 }

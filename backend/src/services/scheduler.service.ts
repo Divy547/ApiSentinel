@@ -1,4 +1,5 @@
 import type { Queue } from 'bullmq';
+import { log } from '../utils/logger.js';
 import { DEFAULT_INTERVAL_MIN, ApiConfigModel } from '../models/apiConfig.models.js';
 import { CHECK_JOB_OPTIONS } from '../queue/monitorQueue.js';
 import type { CheckJobData } from '../queue/monitorQueue.js';
@@ -95,7 +96,7 @@ export async function syncMonitorSchedule(config: ScheduleSource): Promise<void>
   try {
     await withTimeout(active.upsert(config), REDIS_CALL_TIMEOUT_MS, 'Redis did not answer in time');
   } catch (err) {
-    console.warn('Could not update the check schedule; the worker will repair it:', err instanceof Error ? err.message : err);
+    log.warn('Could not update the check schedule; the worker will repair it', { err });
   }
 }
 
@@ -104,6 +105,6 @@ export async function removeMonitorSchedule(configId: string): Promise<void> {
   try {
     await withTimeout(active.remove(configId), REDIS_CALL_TIMEOUT_MS, 'Redis did not answer in time');
   } catch (err) {
-    console.warn('Could not remove the check schedule; the worker will repair it:', err instanceof Error ? err.message : err);
+    log.warn('Could not remove the check schedule; the worker will repair it', { err });
   }
 }

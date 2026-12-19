@@ -1,4 +1,6 @@
 import { Worker } from 'bullmq';
+import { log } from '../utils/logger.js';
+import { reportError } from '../utils/errorTracking.js';
 import type { Redis } from 'ioredis';
 import { checkMonitor } from '../services/apiMonitor.service.js';
 import { MONITOR_QUEUE, slotFromJobId } from './monitorQueue.js';
@@ -27,8 +29,8 @@ export function createMonitorWorker({ connection, prefix, concurrency }: WorkerO
   );
 
   worker.on('failed', (job, err) => {
-    console.error(`Check job ${job?.id} failed (attempt ${job?.attemptsMade}):`, err.message);
+    reportError('Check job failed', err, { monitorId: job?.data.configId, attempt: job?.attemptsMade });
   });
-  worker.on('error', (err) => console.error('Worker error:', err.message));
+  worker.on('error', (err) => log.warn('Worker error', { err }));
   return worker;
 }

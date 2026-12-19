@@ -41,11 +41,11 @@ export class SseHub {
   }
 
   /** Turns the response into an event stream for `userId`. Returns false when the account is at its limit. */
-  attach(userId: string, req: Request, res: Response): boolean {
+  attach(userId: string, req: Request, res: Response, limit = this.maxPerUser): boolean {
     // The browser may have left while the ticket was being checked; nothing to register then.
     if (res.destroyed || res.writableEnded) return true;
     const existing = this.clients.get(userId);
-    if (existing && existing.size >= this.maxPerUser) return false;
+    if (existing && existing.size >= limit) return false;
 
     res.status(200).set({
       'Content-Type': 'text/event-stream; charset=utf-8',

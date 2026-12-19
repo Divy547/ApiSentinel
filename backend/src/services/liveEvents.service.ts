@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { log } from '../utils/logger.js';
 import { Redis } from 'ioredis';
 
 /**
@@ -85,7 +86,7 @@ export class LiveEventBus {
     // The name shows in CLIENT LIST, which helps when a Redis host says it has too many clients.
     const subscriber = new Redis(this.url, { maxRetriesPerRequest: null, connectionName: `live-events:${this.prefix}` });
     this.subscriber = subscriber;
-    subscriber.on('error', (err) => console.error('Live events Redis error:', err.message));
+    subscriber.on('error', (err) => log.warn('Live events Redis error', { err }));
     subscriber.on('message', (_channel, message) => {
       try {
         const event = JSON.parse(message) as LiveEvent;
@@ -131,7 +132,7 @@ export function publishLiveEvent(event: LiveEvent): void {
     // One line a minute at most, so a Redis outage does not flood the log with every check.
     if (Date.now() - lastWarning > 60_000) {
       lastWarning = Date.now();
-      console.warn('Live update not published:', err instanceof Error ? err.message : err);
+      log.warn('Live update not published', { err });
     }
   });
 }

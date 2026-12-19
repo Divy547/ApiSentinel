@@ -9,6 +9,8 @@ export interface AuthUser {
   name: string | null;
   /** IANA name, for example "Asia/Kolkata". */
   timeZone: string | null;
+  /** The shared demo account, which cannot change anything. */
+  demo: boolean;
 }
 
 export interface SignupDetails {
@@ -29,6 +31,10 @@ export async function signup(details: SignupDetails): Promise<AuthResult> {
 
 export async function login(email: string, password: string): Promise<AuthResult> {
   return (await apiClient.post("/api/auth/login", { email, password })).data;
+}
+
+export async function openDemo(): Promise<AuthResult> {
+  return (await apiClient.post("/api/auth/demo")).data;
 }
 
 export async function logout(): Promise<void> {

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { createStreamTicket, openStream } from '../controllers/events.controller.js';
+import { isDemo } from '../config/demo.js';
 import { requireAuth } from '../middlewares/auth.js';
 
 const router = Router();
@@ -11,7 +12,8 @@ const ticketLimiter = rateLimit({
   limit: 30,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => req.auth?.userId ?? req.ip ?? 'unknown',
+  // Demo visitors share an account, so they are told apart by address.
+  keyGenerator: (req) => (isDemo(req.auth?.userId) ? undefined : req.auth?.userId) ?? req.ip ?? 'unknown',
   validate: { keyGeneratorIpFallback: false },
   message: { message: 'Too many requests. Please slow down.' },
 });
