@@ -80,6 +80,8 @@ const schema = z.object({
     .int()
     .min(0)
     .default(20),
+  // Gets a short email when a page that calls POST /api/public/ping is opened. Unset = that route does nothing.
+  PING_EMAIL: z.string().pipe(z.string().trim().pipe(z.email({ error: 'PING_EMAIL must be an email address' }))).optional(),
   // Public address of the frontend, used in links inside emails. Defaults to the first CLIENT_ORIGIN.
   APP_URL: z.string().trim().url({ error: 'APP_URL must be a full URL such as https://app.example.com' }).optional(),
   // Where errors of this server are reported. Unset = they are only logged.

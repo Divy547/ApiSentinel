@@ -133,6 +133,7 @@ create an API key and verify a sender address, then set on the server:
 | `EMAIL_API_KEY` | the key |
 | `EMAIL_FROM` | the verified sender address |
 | `MAX_ALERT_EMAILS_PER_USER_PER_DAY` | `20` |
+| `PING_EMAIL` | optional: an address that gets a short email when a page of yours calls `POST /api/public/ping` (at most 20 a day). Unset turns it off |
 
 Without a provider (`EMAIL_PROVIDER` unset in production) accounts still work; email alerts are
 recorded as skipped, and nobody can verify an address or reset a password by email.

@@ -9,6 +9,8 @@ import alertRoutes from "./routes/alert.route.js";
 import statsRoutes from "./routes/stats.route.js";
 import eventsRoutes from "./routes/events.route.js";
 import { createPublicStatusRouter, statusPageRouter } from "./routes/statusPage.route.js";
+import { createPingRouter } from "./routes/ping.route.js";
+import type { PingLimits } from "./routes/ping.route.js";
 import { requestLog } from "./middlewares/requestLog.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 import cors from "cors";
@@ -44,11 +46,16 @@ export interface AppOptions {
   publicStatusLimit?: number;
   /** Overrides the limits for requests made with an API key. Tests use this. */
   apiKeyLimits?: ApiKeyLimits;
+  /** Overrides the limits for page pings. Tests use this. */
+  pingLimits?: PingLimits;
 }
 
 export function createApp(options: AppOptions = {}): Application {
   const app: Application = express();
   app.use(requestLog);
+
+  // Called by pages on other sites, so it comes before the CORS and origin rules. It uses no cookie and no input.
+  app.use("/api/public/ping", createPingRouter(options.pingLimits));
 
   app.use(
     cors({

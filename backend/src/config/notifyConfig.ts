@@ -27,6 +27,11 @@ export function appUrl(env: NodeJS.ProcessEnv = process.env): string {
   return (explicit || first).replace(/\/+$/, '');
 }
 
+/** Who hears about a page ping (routes/ping.route.ts). Unset = pings do nothing. */
+export function pingEmail(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.PING_EMAIL?.trim() || undefined;
+}
+
 const DEFAULT_ALERT_EMAILS_PER_DAY = 20;
 
 /** Alert emails one account may be sent in 24 hours. */
